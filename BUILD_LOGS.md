@@ -9,3 +9,4 @@
 **Stuck on:** Understanding how LLM caching works and how to calculate the cost savings from repeated prompts.
 
 **Tomorrow:** Build the workload input form, and start implementing the cost calculation engine.
+

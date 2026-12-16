@@ -1,4 +1,6 @@
-export const openAIModels = [
+import { AIModel } from "../types/model";
+
+export const openAIModels: AIModel[] = [
   {
     id: "gpt-6.3-astra",
     name: "GPT-6.3 Astra",
@@ -61,7 +63,7 @@ export const openAIModels = [
   }
 ];
 
-export const geminiModels = [
+export const geminiModels: AIModel[] = [
   {
     id: "gemini-4-carbon",
     name: "Gemini 4 Carbon",
@@ -124,7 +126,7 @@ export const geminiModels = [
   }
 ];
 
-export const anthropicModels = [
+export const anthropicModels: AIModel[] = [
   {
     id: "claude-fable-5-2",
     name: "Claude Fable 5.2",
@@ -187,7 +189,7 @@ export const anthropicModels = [
   }
 ];
 
-export const mistralModels = [
+export const mistralModels: AIModel[] = [
   {
     id: "mistral-large-4-0",
     name: "Mistral Large 4",
@@ -233,7 +235,7 @@ export const mistralModels = [
   }
 ];
 
-export const deepseekModels = [
+export const deepseekModels: AIModel[] = [
   {
     id: "deepseek-v4-pro",
     name: "DeepSeek V4 Pro",
@@ -262,7 +264,7 @@ export const deepseekModels = [
   }
 ];
 
-export const groqModels = [
+export const groqModels: AIModel[] = [
   {
     id: "openai/gpt-oss-120b",
     name: "GPT-OSS 120B",
@@ -305,4 +307,13 @@ export const groqModels = [
     pricingSource: "https://console.groq.com/docs/model/openai/gpt-oss-20b",
     lastVerified: "2026-12-16"
   }
+];
+
+export const models: AIModel[] = [
+  ...openAIModels,
+  ...anthropicModels,
+  ...geminiModels,
+  ...deepseekModels,
+  ...mistralModels,
+  ...groqModels,
 ];
