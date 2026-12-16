@@ -47,7 +47,7 @@ export default function WorkForm() {
     if (!provider || !modelId || !taskType || !qualityRequirement) {
       return;
     }
-    //for testing purpose remove this later
+
     const workload = {
       id: crypto.randomUUID(),
       provider,
