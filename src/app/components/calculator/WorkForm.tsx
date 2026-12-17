@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Card,
   CardContent,
@@ -19,49 +19,532 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../../../components/ui/select";
-
 import { models } from "@/app/data/models";
-
 import {
   providers,
   taskTypes,
   qualityRequirements,
 } from "@/app/constants/workform";
+import {
+  workloadSchema,
+  workloadStorageSchema,
+  type Workload,
+  type WorkloadField,
+} from "@/app/types/workload";
+
+const STORAGE_KEY = "tokenlens-workloads";
+const WORKLOAD_FIELDS: WorkloadField[] = [
+  "provider",
+  "modelId",
+  "monthlyRequests",
+  "inputTokens",
+  "outputTokens",
+  "taskType",
+  "qualityRequirement",
+  "repeatedPrefixPercentage",
+  "batchEligiblePercentage",
+];
+
+type WorkloadErrors = Partial<Record<WorkloadField, string>>;
+type WorkloadErrorsById = Record<string, WorkloadErrors>;
+
+function createEmptyWorkload(id: string): Workload {
+  return {
+    id,
+    provider: "",
+    modelId: "",
+    monthlyRequests: "",
+    inputTokens: "",
+    outputTokens: "",
+    taskType: "",
+    qualityRequirement: "",
+    repeatedPrefixPercentage: 0,
+    batchEligiblePercentage: 0,
+  };
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) {
+    return null;
+  }
+
+  return (
+    <p className="text-sm text-destructive" role="alert">
+      {message}
+    </p>
+  );
+}
+
+type WorkloadFieldsProps = {
+  workload: Workload;
+  index: number;
+  errors: WorkloadErrors;
+  canRemove: boolean;
+  onChange: (id: string, updates: Partial<Workload>) => void;
+  onRemove: (id: string) => void;
+};
+
+function WorkloadFields({
+  workload,
+  index,
+  errors,
+  canRemove,
+  onChange,
+  onRemove,
+}: WorkloadFieldsProps) {
+  const filteredModels = models.filter(
+    (model) => model.provider === workload.provider,
+  );
+  const fieldId = (field: WorkloadField) => `${workload.id}-${field}`;
+  const updateNumber = (
+    field: "monthlyRequests" | "inputTokens" | "outputTokens",
+    value: string,
+  ) => onChange(workload.id, { [field]: value === "" ? "" : Number(value) });
+
+  return (
+    <section className="space-y-6 rounded-lg border p-4">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-semibold">Workload {index + 1}</h2>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onRemove(workload.id)}
+          disabled={!canRemove}
+          aria-label={`Remove workload ${index + 1}`}
+        >
+          Remove
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={fieldId("provider")}>Provider</Label>
+          <Select
+            value={workload.provider || null}
+            onValueChange={(value) =>
+              onChange(workload.id, {
+                provider:
+                  providers.find((provider) => provider.id === value)?.id ?? "",
+                modelId: "",
+              })
+            }
+          >
+            <SelectTrigger
+              id={fieldId("provider")}
+              className="w-full"
+              aria-invalid={Boolean(errors.provider)}
+            >
+              <SelectValue placeholder="Select provider">
+                {providers.find(
+                  (provider) => provider.id === workload.provider,
+                )?.name}
+              </SelectValue>
+            </SelectTrigger>
+
+            <SelectContent>
+              {providers.map((provider) => (
+                <SelectItem key={provider.id} value={provider.id}>
+                  {provider.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldError message={errors.provider} />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor={fieldId("modelId")}>AI Model</Label>
+          <Select
+            value={workload.modelId || null}
+            onValueChange={(value) =>
+              onChange(workload.id, { modelId: value ?? "" })
+            }
+            disabled={!workload.provider}
+          >
+            <SelectTrigger
+              id={fieldId("modelId")}
+              className="w-full"
+              aria-invalid={Boolean(errors.modelId)}
+            >
+              <SelectValue placeholder="Select model">
+                {filteredModels.find((model) => model.id === workload.modelId)
+                  ?.name}
+              </SelectValue>
+            </SelectTrigger>
+
+            <SelectContent>
+              {filteredModels.map((model) => (
+                <SelectItem key={model.id} value={model.id}>
+                  {model.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldError message={errors.modelId} />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor={fieldId("monthlyRequests")}>Monthly Requests</Label>
+        <Input
+          id={fieldId("monthlyRequests")}
+          type="number"
+          min={1}
+          step={1}
+          placeholder="e.g. 100000"
+          value={workload.monthlyRequests}
+          onChange={(event) =>
+            updateNumber("monthlyRequests", event.target.value)
+          }
+          aria-invalid={Boolean(errors.monthlyRequests)}
+        />
+        <p className="text-sm text-muted-foreground">
+          Number of API requests made per month.
+        </p>
+        <FieldError message={errors.monthlyRequests} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={fieldId("inputTokens")}>Average Input Tokens</Label>
+          <Input
+            id={fieldId("inputTokens")}
+            type="number"
+            min={0}
+            step={1}
+            placeholder="e.g. 1000"
+            value={workload.inputTokens}
+            onChange={(event) => updateNumber("inputTokens", event.target.value)}
+            aria-invalid={Boolean(errors.inputTokens)}
+          />
+          <p className="text-sm text-muted-foreground">
+            Average tokens sent to the AI per request.
+          </p>
+          <FieldError message={errors.inputTokens} />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor={fieldId("outputTokens")}>Average Output Tokens</Label>
+          <Input
+            id={fieldId("outputTokens")}
+            type="number"
+            min={0}
+            step={1}
+            placeholder="e.g. 500"
+            value={workload.outputTokens}
+            onChange={(event) =>
+              updateNumber("outputTokens", event.target.value)
+            }
+            aria-invalid={Boolean(errors.outputTokens)}
+          />
+          <p className="text-sm text-muted-foreground">
+            Average tokens generated by the AI per request.
+          </p>
+          <FieldError message={errors.outputTokens} />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor={fieldId("taskType")}>Task Type</Label>
+        <Select
+          value={workload.taskType || null}
+          onValueChange={(value) =>
+            onChange(workload.id, {
+              taskType:
+                taskTypes.find((task) => task.id === value)?.id ?? "",
+            })
+          }
+        >
+          <SelectTrigger
+            id={fieldId("taskType")}
+            className="w-full"
+            aria-invalid={Boolean(errors.taskType)}
+          >
+            <SelectValue placeholder="Select task type">
+              {taskTypes.find((task) => task.id === workload.taskType)?.name}
+            </SelectValue>
+          </SelectTrigger>
+
+          <SelectContent>
+            {taskTypes.map((task) => (
+              <SelectItem key={task.id} value={task.id}>
+                {task.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldError message={errors.taskType} />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor={fieldId("qualityRequirement")}>
+          Quality Requirement
+        </Label>
+        <Select
+          value={workload.qualityRequirement || null}
+          onValueChange={(value) =>
+            onChange(workload.id, {
+              qualityRequirement:
+                qualityRequirements.find(
+                  (quality) => quality.id === value,
+                )?.id ?? "",
+            })
+          }
+        >
+          <SelectTrigger
+            id={fieldId("qualityRequirement")}
+            className="w-full"
+            aria-invalid={Boolean(errors.qualityRequirement)}
+          >
+            <SelectValue placeholder="Select quality requirement">
+              {
+                qualityRequirements.find(
+                  (quality) => quality.id === workload.qualityRequirement,
+                )?.name
+              }
+            </SelectValue>
+          </SelectTrigger>
+
+          <SelectContent>
+            {qualityRequirements.map((quality) => (
+              <SelectItem key={quality.id} value={quality.id}>
+                {quality.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldError message={errors.qualityRequirement} />
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <Label id={fieldId("repeatedPrefixPercentage")}>
+            Repeated Prompt Prefix
+          </Label>
+          <span className="text-sm font-semibold">
+            {workload.repeatedPrefixPercentage}%
+          </span>
+        </div>
+        <Slider
+          aria-labelledby={fieldId("repeatedPrefixPercentage")}
+          min={0}
+          max={100}
+          step={1}
+          value={[workload.repeatedPrefixPercentage]}
+          onValueChange={(value) =>
+            onChange(workload.id, {
+              repeatedPrefixPercentage:
+                typeof value === "number" ? value : (value[0] ?? 0),
+            })
+          }
+        />
+        <p className="text-sm text-muted-foreground">
+          Percentage of input tokens that remain the same at the beginning of
+          every request.
+        </p>
+        <FieldError message={errors.repeatedPrefixPercentage} />
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <Label id={fieldId("batchEligiblePercentage")}>
+            Batch-Eligible Requests
+          </Label>
+          <span className="text-sm font-semibold">
+            {workload.batchEligiblePercentage}%
+          </span>
+        </div>
+        <Slider
+          aria-labelledby={fieldId("batchEligiblePercentage")}
+          min={0}
+          max={100}
+          step={1}
+          value={[workload.batchEligiblePercentage]}
+          onValueChange={(value) =>
+            onChange(workload.id, {
+              batchEligiblePercentage:
+                typeof value === "number" ? value : (value[0] ?? 0),
+            })
+          }
+        />
+        <p className="text-sm text-muted-foreground">
+          Percentage of requests that can wait up to 24 hours for a response.
+        </p>
+        <FieldError message={errors.batchEligiblePercentage} />
+      </div>
+    </section>
+  );
+}
 
 export default function WorkForm() {
-  const [provider, setProvider] = useState("");
-  const [modelId, setModelId] = useState("");
-  const [monthlyRequests, setMonthlyRequests] = useState("");
-  const [inputTokens, setInputTokens] = useState("");
-  const [outputTokens, setOutputTokens] = useState("");
-  const [taskType, setTaskType] = useState("");
-  const [qualityRequirement, setQualityRequirement] = useState("");
-  const [repeatedPrefixPercentage, setRepeatedPrefixPercentage] = useState(0);
-  const [batchEligiblePercentage, setBatchEligiblePercentage] = useState(0);
+  const [workloads, setWorkloads] = useState<Workload[]>([
+    createEmptyWorkload("workload-1"),
+  ]);
+  const [errors, setErrors] = useState<WorkloadErrorsById>({});
+  const [storageLoaded, setStorageLoaded] = useState(false);
+  const [storageError, setStorageError] = useState("");
 
-  const filteredModels = models.filter((model) => model.provider === provider);
+  // Hydrate browser-only data after server rendering to keep the first render deterministic.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    let savedWorkloads: string | null;
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (!provider || !modelId || !taskType || !qualityRequirement) {
+    try {
+      savedWorkloads = window.localStorage.getItem(STORAGE_KEY);
+    } catch {
+      setStorageError("Browser storage is unavailable; changes may not persist.");
+      setStorageLoaded(true);
       return;
     }
 
-    const workload = {
-      id: crypto.randomUUID(),
-      provider,
-      modelId,
-      monthlyRequests: Number(monthlyRequests),
-      inputTokens: Number(inputTokens),
-      outputTokens: Number(outputTokens),
-      taskType,
-      qualityRequirement,
-      repeatedPrefixPercentage,
-      batchEligiblePercentage,
-    };
+    if (savedWorkloads !== null) {
+      let parsed: unknown;
 
-    console.log(workload);
+      try {
+        parsed = JSON.parse(savedWorkloads);
+      } catch {
+        setStorageError("Saved workloads could not be read; starting fresh.");
+        setStorageLoaded(true);
+        return;
+      }
+
+      const result = workloadStorageSchema.array().safeParse(parsed);
+
+      if (!result.success) {
+        setStorageError("Saved workloads were invalid; starting fresh.");
+        setStorageLoaded(true);
+        return;
+      }
+
+      const seenIds = new Set<string>();
+      const uniqueWorkloads = result.data.filter((workload) => {
+        if (seenIds.has(workload.id)) {
+          return false;
+        }
+
+        seenIds.add(workload.id);
+        return true;
+      });
+
+      if (uniqueWorkloads.length !== result.data.length) {
+        setStorageError("Duplicate saved workloads were ignored.");
+      }
+
+      if (uniqueWorkloads.length > 0) {
+        setWorkloads(uniqueWorkloads);
+      }
+    }
+
+    setStorageLoaded(true);
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  // Persist the latest workload state and report storage write failures in the UI.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!storageLoaded) {
+      return;
+    }
+
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workloads));
+    } catch {
+      setStorageError("Workloads could not be saved to browser storage.");
+    }
+  }, [storageLoaded, workloads]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  function updateWorkload(id: string, updates: Partial<Workload>) {
+    setWorkloads((current) =>
+      current.map((workload) =>
+        workload.id === id ? { ...workload, ...updates } : workload,
+      ),
+    );
+
+    setErrors((current) => {
+      const next = { ...current };
+      const workloadErrors = { ...next[id] };
+      const fieldsToClear =
+        "provider" in updates
+          ? ["provider", "modelId"]
+          : Object.keys(updates);
+
+      for (const field of WORKLOAD_FIELDS) {
+        if (fieldsToClear.includes(field)) {
+          delete workloadErrors[field];
+        }
+      }
+
+      if (Object.keys(workloadErrors).length > 0) {
+        next[id] = workloadErrors;
+      } else {
+        delete next[id];
+      }
+
+      return next;
+    });
+  }
+
+  function addWorkload() {
+    const existingIds = new Set(workloads.map((workload) => workload.id));
+    let id = crypto.randomUUID();
+
+    while (existingIds.has(id)) {
+      id = crypto.randomUUID();
+    }
+
+    setWorkloads((current) => [...current, createEmptyWorkload(id)]);
+  }
+
+  function removeWorkload(id: string) {
+    setWorkloads((current) =>
+      current.length > 1
+        ? current.filter((workload) => workload.id !== id)
+        : current,
+    );
+    setErrors((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const nextErrors: WorkloadErrorsById = {};
+    const validatedWorkloads = workloads.map((workload) => {
+      const result = workloadSchema.safeParse(workload);
+
+      if (!result.success) {
+        const workloadErrors: WorkloadErrors = {};
+
+        for (const issue of result.error.issues) {
+          const field = WORKLOAD_FIELDS.find(
+            (candidate) => candidate === issue.path[0],
+          );
+          if (field && !workloadErrors[field]) {
+            workloadErrors[field] = issue.message;
+          }
+        }
+
+        nextErrors[workload.id] = workloadErrors;
+      }
+
+      return result;
+    });
+
+    setErrors(nextErrors);
+
+    if (validatedWorkloads.some((result) => !result.success)) {
+      return;
+    }
+
+    console.log(
+      validatedWorkloads.map((result) =>
+        result.success ? result.data : undefined,
+      ),
+    );
   }
 
   return (
@@ -74,233 +557,37 @@ export default function WorkForm() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="provider">Provider</Label>
+        {storageError && (
+          <p className="mb-4 text-sm text-destructive" role="alert">
+            {storageError}
+          </p>
+        )}
 
-              <Select
-                required
-                value={provider || null}
-                onValueChange={(value) => {
-                  setProvider(value ?? "");
-                  setModelId("");
-                }}
-              >
-                <SelectTrigger id="provider" className="w-full">
-                  <SelectValue placeholder="Select provider">
-                    {providers.find((p) => p.id === provider)?.name}
-                  </SelectValue>
-                </SelectTrigger>
-
-                <SelectContent>
-                  {providers.map((provider) => (
-                    <SelectItem key={provider.id} value={provider.id}>
-                      {provider.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="model">AI Model</Label>
-
-              <Select
-                required
-                value={modelId || null}
-                onValueChange={(value) => setModelId(value ?? "")}
-                disabled={!provider}
-              >
-                <SelectTrigger id="model" className="w-full">
-                  <SelectValue placeholder="Select model">
-                    {filteredModels.find((m) => m.id === modelId)?.name}
-                  </SelectValue>
-                </SelectTrigger>
-
-                <SelectContent>
-                  {filteredModels.map((model) => (
-                    <SelectItem key={model.id} value={model.id}>
-                      {model.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="monthlyRequests">Monthly Requests</Label>
-
-            <Input
-              id="monthlyRequests"
-              type="number"
-              min={1}
-              step={1}
-              required
-              placeholder="e.g. 100000"
-              value={monthlyRequests}
-              onChange={(e) => setMonthlyRequests(e.target.value)}
-            />
-
-            <p className="text-sm text-muted-foreground">
-              Number of API requests made per month.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="inputTokens">Average Input Tokens</Label>
-
-              <Input
-                id="inputTokens"
-                type="number"
-                min={1}
-                step={1}
-                required
-                placeholder="e.g. 1000"
-                value={inputTokens}
-                onChange={(e) => setInputTokens(e.target.value)}
+        <form onSubmit={handleSubmit} noValidate className="space-y-8">
+          <div className="space-y-6">
+            {workloads.map((workload, index) => (
+              <WorkloadFields
+                key={workload.id}
+                workload={workload}
+                index={index}
+                errors={errors[workload.id] ?? {}}
+                canRemove={workloads.length > 1}
+                onChange={updateWorkload}
+                onRemove={removeWorkload}
               />
-
-              <p className="text-sm text-muted-foreground">
-                Average tokens sent to the AI per request.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="outputTokens">Average Output Tokens</Label>
-
-              <Input
-                id="outputTokens"
-                type="number"
-                min={0}
-                step={1}
-                required
-                placeholder="e.g. 500"
-                value={outputTokens}
-                onChange={(e) => setOutputTokens(e.target.value)}
-              />
-
-              <p className="text-sm text-muted-foreground">
-                Average tokens generated by the AI per request.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="taskType">Task Type</Label>
-
-            <Select
-              required
-              value={taskType || null}
-              onValueChange={(value) => setTaskType(value ?? "")}
-            >
-              <SelectTrigger id="taskType" className="w-full">
-                <SelectValue placeholder="Select task type">
-                  {taskTypes.find((task) => task.id === taskType)?.name}
-                </SelectValue>
-              </SelectTrigger>
-
-              <SelectContent>
-                {taskTypes.map((task) => (
-                  <SelectItem key={task.id} value={task.id}>
-                    {task.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="qualityRequirement">Quality Requirement</Label>
-
-            <Select
-              required
-              value={qualityRequirement || null}
-              onValueChange={(value) => setQualityRequirement(value ?? "")}
-            >
-              <SelectTrigger id="qualityRequirement" className="w-full">
-                <SelectValue placeholder="Select quality requirement">
-                  {
-                    qualityRequirements.find(
-                      (quality) => quality.id === qualityRequirement,
-                    )?.name
-                  }
-                </SelectValue>
-              </SelectTrigger>
-
-              <SelectContent>
-                {qualityRequirements.map((quality) => (
-                  <SelectItem key={quality.id} value={quality.id}>
-                    {quality.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <Label id="prefix-label">Repeated Prompt Prefix</Label>
-
-              <span className="text-sm font-semibold">
-                {repeatedPrefixPercentage}%
-              </span>
-            </div>
-
-            <Slider
-              aria-labelledby="prefix-label"
-              min={0}
-              max={100}
-              step={1}
-              value={[repeatedPrefixPercentage]}
-              onValueChange={(value) =>
-                setRepeatedPrefixPercentage(
-                  typeof value === "number" ? value : value[0],
-                )
-              }
-            />
-
-            <p className="text-sm text-muted-foreground">
-              Percentage of input tokens that remain the same at the beginning
-              of every request.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <Label id="batch-label">Batch-Eligible Requests</Label>
-
-              <span className="text-sm font-semibold">
-                {batchEligiblePercentage}%
-              </span>
-            </div>
-
-            <Slider
-              aria-labelledby="batch-label"
-              min={0}
-              max={100}
-              step={1}
-              value={[batchEligiblePercentage]}
-              onValueChange={(value) =>
-                setBatchEligiblePercentage(
-                  typeof value === "number" ? value : value[0],
-                )
-              }
-            />
-
-            <p className="text-sm text-muted-foreground">
-              Percentage of requests that can wait up to 24 hours for a
-              response.
-            </p>
+            ))}
           </div>
 
           <Button
-            type="submit"
+            type="button"
+            variant="outline"
             className="w-full"
-            disabled={!provider || !modelId || !taskType || !qualityRequirement}
+            onClick={addWorkload}
           >
+            Add Workload
+          </Button>
+
+          <Button type="submit" className="w-full">
             Calculate Savings
           </Button>
         </form>
