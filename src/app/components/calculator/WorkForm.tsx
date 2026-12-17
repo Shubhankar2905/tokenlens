@@ -31,6 +31,7 @@ import {
   type Workload,
   type WorkloadField,
 } from "@/app/types/workload";
+import { calculateTotalCost } from "@/app/lib/calculator";
 
 const STORAGE_KEY = "tokenlens-workloads";
 const WORKLOAD_FIELDS: WorkloadField[] = [
@@ -135,9 +136,11 @@ function WorkloadFields({
               aria-invalid={Boolean(errors.provider)}
             >
               <SelectValue placeholder="Select provider">
-                {providers.find(
-                  (provider) => provider.id === workload.provider,
-                )?.name}
+                {
+                  providers.find(
+                    (provider) => provider.id === workload.provider,
+                  )?.name
+                }
               </SelectValue>
             </SelectTrigger>
 
@@ -167,8 +170,10 @@ function WorkloadFields({
               aria-invalid={Boolean(errors.modelId)}
             >
               <SelectValue placeholder="Select model">
-                {filteredModels.find((model) => model.id === workload.modelId)
-                  ?.name}
+                {
+                  filteredModels.find((model) => model.id === workload.modelId)
+                    ?.name
+                }
               </SelectValue>
             </SelectTrigger>
 
@@ -214,7 +219,9 @@ function WorkloadFields({
             step={1}
             placeholder="e.g. 1000"
             value={workload.inputTokens}
-            onChange={(event) => updateNumber("inputTokens", event.target.value)}
+            onChange={(event) =>
+              updateNumber("inputTokens", event.target.value)
+            }
             aria-invalid={Boolean(errors.inputTokens)}
           />
           <p className="text-sm text-muted-foreground">
@@ -250,8 +257,7 @@ function WorkloadFields({
           value={workload.taskType || null}
           onValueChange={(value) =>
             onChange(workload.id, {
-              taskType:
-                taskTypes.find((task) => task.id === value)?.id ?? "",
+              taskType: taskTypes.find((task) => task.id === value)?.id ?? "",
             })
           }
         >
@@ -285,9 +291,8 @@ function WorkloadFields({
           onValueChange={(value) =>
             onChange(workload.id, {
               qualityRequirement:
-                qualityRequirements.find(
-                  (quality) => quality.id === value,
-                )?.id ?? "",
+                qualityRequirements.find((quality) => quality.id === value)
+                  ?.id ?? "",
             })
           }
         >
@@ -392,7 +397,9 @@ export default function WorkForm() {
     try {
       savedWorkloads = window.localStorage.getItem(STORAGE_KEY);
     } catch {
-      setStorageError("Browser storage is unavailable; changes may not persist.");
+      setStorageError(
+        "Browser storage is unavailable; changes may not persist.",
+      );
       setStorageLoaded(true);
       return;
     }
@@ -465,9 +472,7 @@ export default function WorkForm() {
       const next = { ...current };
       const workloadErrors = { ...next[id] };
       const fieldsToClear =
-        "provider" in updates
-          ? ["provider", "modelId"]
-          : Object.keys(updates);
+        "provider" in updates ? ["provider", "modelId"] : Object.keys(updates);
 
       for (const field of WORKLOAD_FIELDS) {
         if (fieldsToClear.includes(field)) {
@@ -540,11 +545,12 @@ export default function WorkForm() {
       return;
     }
 
-    console.log(
-      validatedWorkloads.map((result) =>
-        result.success ? result.data : undefined,
-      ),
+    const validWorkloads = validatedWorkloads.flatMap((result) =>
+      result.success ? [result.data] : [],
     );
+    const calculation = calculateTotalCost(validWorkloads);
+
+    console.log(calculation);
   }
 
   return (
