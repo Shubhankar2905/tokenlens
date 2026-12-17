@@ -32,6 +32,7 @@ import {
   type WorkloadField,
 } from "@/app/types/workload";
 import { calculateTotalCost } from "@/app/lib/calculator";
+import CalculationResults from "./CalculationResults";
 
 const STORAGE_KEY = "tokenlens-workloads";
 const WORKLOAD_FIELDS: WorkloadField[] = [
@@ -385,6 +386,9 @@ export default function WorkForm() {
   const [workloads, setWorkloads] = useState<Workload[]>([
     createEmptyWorkload("workload-1"),
   ]);
+  const [calculation, setCalculation] = useState<
+    ReturnType<typeof calculateTotalCost> | null
+  >(null);
   const [errors, setErrors] = useState<WorkloadErrorsById>({});
   const [storageLoaded, setStorageLoaded] = useState(false);
   const [storageError, setStorageError] = useState("");
@@ -462,6 +466,7 @@ export default function WorkForm() {
   /* eslint-enable react-hooks/set-state-in-effect */
 
   function updateWorkload(id: string, updates: Partial<Workload>) {
+    setCalculation(null);
     setWorkloads((current) =>
       current.map((workload) =>
         workload.id === id ? { ...workload, ...updates } : workload,
@@ -491,6 +496,7 @@ export default function WorkForm() {
   }
 
   function addWorkload() {
+    setCalculation(null);
     const existingIds = new Set(workloads.map((workload) => workload.id));
     let id = crypto.randomUUID();
 
@@ -502,6 +508,7 @@ export default function WorkForm() {
   }
 
   function removeWorkload(id: string) {
+    setCalculation(null);
     setWorkloads((current) =>
       current.length > 1
         ? current.filter((workload) => workload.id !== id)
@@ -548,56 +555,58 @@ export default function WorkForm() {
     const validWorkloads = validatedWorkloads.flatMap((result) =>
       result.success ? [result.data] : [],
     );
-    const calculation = calculateTotalCost(validWorkloads);
-
-    console.log(calculation);
+    setCalculation(calculateTotalCost(validWorkloads));
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Configure your workload</CardTitle>
-        <CardDescription>
-          Enter your current AI usage to discover potential savings.
-        </CardDescription>
-      </CardHeader>
+    <div className="space-y-8">
+      <Card>
+        <CardHeader>
+          <CardTitle>Configure your workload</CardTitle>
+          <CardDescription>
+            Enter your current AI usage to discover potential savings.
+          </CardDescription>
+        </CardHeader>
 
-      <CardContent>
-        {storageError && (
-          <p className="mb-4 text-sm text-destructive" role="alert">
-            {storageError}
-          </p>
-        )}
+        <CardContent>
+          {storageError && (
+            <p className="mb-4 text-sm text-destructive" role="alert">
+              {storageError}
+            </p>
+          )}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-8">
-          <div className="space-y-6">
-            {workloads.map((workload, index) => (
-              <WorkloadFields
-                key={workload.id}
-                workload={workload}
-                index={index}
-                errors={errors[workload.id] ?? {}}
-                canRemove={workloads.length > 1}
-                onChange={updateWorkload}
-                onRemove={removeWorkload}
-              />
-            ))}
-          </div>
+          <form onSubmit={handleSubmit} noValidate className="space-y-8">
+            <div className="space-y-6">
+              {workloads.map((workload, index) => (
+                <WorkloadFields
+                  key={workload.id}
+                  workload={workload}
+                  index={index}
+                  errors={errors[workload.id] ?? {}}
+                  canRemove={workloads.length > 1}
+                  onChange={updateWorkload}
+                  onRemove={removeWorkload}
+                />
+              ))}
+            </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            onClick={addWorkload}
-          >
-            Add Workload
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={addWorkload}
+            >
+              Add Workload
+            </Button>
 
-          <Button type="submit" className="w-full">
-            Calculate Savings
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+            <Button type="submit" className="w-full">
+              Calculate Savings
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {calculation && <CalculationResults results={calculation} />}
+    </div>
   );
 }
