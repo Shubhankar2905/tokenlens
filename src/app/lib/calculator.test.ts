@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { models } from "@/app/data/models";
-import { workloadSchema } from "@/app/types/workload";
-import { calculateTotalCost, calculateWorkloadCost } from "./calculator";
+import { workloadSchema, baselineWorkloadSchema } from "@/app/types/workload";
+import { calculateBaselineCost, calculateTotalCost as totalWithCommitment, calculateWorkloadCost as costWithCommitment } from "./calculator";
+const calculateWorkloadCost = (workload: Parameters<typeof costWithCommitment>[0]) => costWithCommitment(workload, false);
+const calculateTotalCost = (workloads: Parameters<typeof totalWithCommitment>[0]) => totalWithCommitment(workloads, false);
 
 function createWorkload(overrides: Record<string, unknown> = {}) {
   return workloadSchema.parse({
@@ -23,6 +25,28 @@ function createWorkload(overrides: Record<string, unknown> = {}) {
 function assertClose(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-12, `${actual} != ${expected}`);
 }
+
+test("calculate cost uses list pricing only and does not require savings settings", () => {
+  const workload = baselineWorkloadSchema.parse({
+    id: "cost-only", provider: "openai", modelId: "gpt-6.3-astra",
+    monthlyRequests: 10, inputTokens: 1000, outputTokens: 500,
+  });
+  const result = calculateBaselineCost([workload]);
+  assertClose(result.totalInputCost, 0.08);
+  assertClose(result.totalOutputCost, 0.2);
+  assertClose(result.totalBaselineCost, 0.28);
+  assert.equal(workloadSchema.safeParse(workload).success, false);
+  assert.equal(baselineWorkloadSchema.safeParse({ ...workload, provider: "groq" }).success, false);
+});
+
+test("baseline calculation ignores optimization settings and aggregates workloads", () => {
+  const workloads = [createWorkload(), createWorkload({ id: "second", taskType: "classification", qualityRequirement: "cheapest", repeatedPrefixPercentage: 100, batchEligiblePercentage: 100 })];
+  const result = calculateBaselineCost(workloads);
+  const savings = totalWithCommitment(workloads, true);
+  assertClose(result.totalBaselineCost, 0.56);
+  assertClose(result.totalBaselineCost, savings.totalBaselineCost);
+  assert.ok(savings.totalOptimizedCost < result.totalBaselineCost);
+});
 
 test("applies batch pricing first and caches only non-batch input tokens", () => {
   const result = calculateWorkloadCost(createWorkload());
@@ -125,4 +149,87 @@ test("ignores batch and cache pricing when required prices are missing", () => {
     model.cachedInputPrice = originalCachedInputPrice;
     model.batchOutputPrice = originalBatchOutputPrice;
   }
+});
+
+
+test("recommends a cheaper eligible downgrade and prices caching and batching on the replacement", () => {
+  const workload = createWorkload({ taskType: "classification", qualityRequirement: "cheapest" });
+  const result = costWithCommitment(workload);
+  assert.equal(result.strategy, "downgrade");
+  assert.equal(result.traffic[0].percentage, 100);
+  assert.equal(result.routingSavings, 0);
+  const replacement = models.find((model) => model.id === result.traffic[0].modelId && model.provider === result.traffic[0].provider)!;
+  const replacementCost = calculateWorkloadCost(createWorkload({ provider: replacement.provider, modelId: replacement.id }));
+  assertClose(result.costBeforeCommitment, replacementCost.optimizedCost);
+  assertClose(result.cachingSavings, replacementCost.cachingSavings);
+  assertClose(result.batchSavings, replacementCost.batchSavings);
+  assertClose(result.committedCapacitySavings, result.costBeforeCommitment * 0.2);
+  assertClose(result.totalSavings, result.downgradeSavings + result.routingSavings + result.batchSavings + result.cachingSavings + result.committedCapacitySavings);
+});
+
+test("routes only the easy share to a small model and preserves the current model for the remainder", () => {
+  const result = costWithCommitment(createWorkload({ provider: "groq", modelId: "openai/gpt-oss-120b", qualityRequirement: "good-enough", repeatedPrefixPercentage: 0, batchEligiblePercentage: 0 }));
+  assert.equal(result.strategy, "routing");
+  assert.equal(result.traffic[0].tier, "small");
+  assert.equal(result.traffic[0].percentage, 50);
+  assert.equal(result.traffic[1].modelId, "openai/gpt-oss-120b");
+  assert.equal(result.traffic[1].percentage, 50);
+  assert.equal(result.downgradeSavings, 0);
+  const small = models.find((model) => model.id === result.traffic[0].modelId && model.provider === result.traffic[0].provider)!;
+  const routedCost = 0.5 * result.baselineCost + 0.5 * (0.01 * small.inputPrice + 0.005 * small.outputPrice);
+  assertClose(result.costBeforeCommitment, routedCost);
+  assertClose(result.optimizedCost, routedCost * 0.8);
+});
+
+test("frontier requirement prevents downgrade and routing and commitment is optional", () => {
+  const workload = createWorkload();
+  const without = costWithCommitment(workload, false);
+  const withDiscount = costWithCommitment(workload);
+  assert.equal(withDiscount.strategy, "keep");
+  assert.equal(withDiscount.routingRecommendation, null);
+  assert.equal(withDiscount.downgradeRecommendation, null);
+  assert.equal(without.committedCapacitySavings, 0);
+  assertClose(withDiscount.optimizedCost, without.optimizedCost * 0.8);
+});
+
+test("combined savings reconcile across workloads without counting alternate plans", () => {
+  const result = totalWithCommitment([
+    createWorkload({ qualityRequirement: "cheapest", taskType: "classification" }),
+    createWorkload({ qualityRequirement: "good-enough", taskType: "chat", provider: "groq", modelId: "openai/gpt-oss-120b" }),
+    createWorkload({ inputTokens: 0, outputTokens: 0 }),
+  ]);
+  assertClose(result.totalSavings, result.totalBaselineCost - result.totalOptimizedCost);
+  assertClose(result.totalSavings, result.totalDowngradeSavings + result.totalRoutingSavings + result.totalCachingSavings + result.totalBatchSavings + result.totalCommittedCapacitySavings);
+  for (const line of result.workloads) {
+    assert.ok(line.optimizedCost >= 0 && line.optimizedCost <= line.baselineCost);
+    assert.ok(line.downgradeSavings === 0 || line.routingSavings === 0);
+  }
+});
+
+test("does not downgrade an already-small model or a model below the quality floor", () => {
+  for (const qualityRequirement of ["cheapest", "frontier"]) {
+    const result = costWithCommitment(createWorkload({ modelId: "gpt-6-luna", qualityRequirement }));
+    assert.equal(result.strategy, "keep");
+    assert.equal(result.downgradeRecommendation, null);
+    assert.equal(result.routingRecommendation, null);
+  }
+});
+
+test("routing applies each model's own batch and cache rates to its traffic only", () => {
+  const workload = createWorkload({ provider: "groq", modelId: "openai/gpt-oss-120b", qualityRequirement: "good-enough", repeatedPrefixPercentage: 35, batchEligiblePercentage: 25 });
+  const result = costWithCommitment(workload);
+  assert.ok(result.routingRecommendation);
+  const routing = result.routingRecommendation;
+  let expectedCost = 0;
+  let expectedBatch = 0;
+  let expectedCache = 0;
+  for (const segment of routing.traffic) {
+    const segmentCost = calculateWorkloadCost(createWorkload({ ...workload, modelId: segment.modelId, provider: segment.provider, qualityRequirement: "frontier" }));
+    expectedCost += segmentCost.optimizedCost * segment.percentage / 100;
+    expectedBatch += segmentCost.batchSavings * segment.percentage / 100;
+    expectedCache += segmentCost.cachingSavings * segment.percentage / 100;
+  }
+  assertClose(routing.cost, expectedCost);
+  assertClose(routing.batchSavings, expectedBatch);
+  assertClose(routing.cachingSavings, expectedCache);
 });

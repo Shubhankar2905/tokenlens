@@ -29,9 +29,7 @@ const isProvider = (value: string): value is Provider =>
   providers.some((provider) => provider.id === value);
 const isTaskType = (value: string): value is TaskType =>
   taskTypes.some((taskType) => taskType.id === value);
-const isQualityRequirement = (
-  value: string,
-): value is QualityRequirement =>
+const isQualityRequirement = (value: string): value is QualityRequirement =>
   qualityRequirements.some((requirement) => requirement.id === value);
 
 const numericInputSchema = z
@@ -42,8 +40,7 @@ const nonNegativeIntegerSchema = numericInputSchema
   .pipe(z.number().int("Enter a whole number."))
   .pipe(z.number().min(0, "Enter zero or a positive number."));
 
-export const workloadSchema = z
-  .object({
+const costFieldsSchema = z.object({
     id: z.string().min(1, "Workload ID is required."),
     provider: z
       .string()
@@ -54,12 +51,25 @@ export const workloadSchema = z
       .pipe(z.number().positive("Enter at least one request per month.")),
     inputTokens: nonNegativeIntegerSchema,
     outputTokens: nonNegativeIntegerSchema,
-    taskType: z
-      .string()
-      .refine(isTaskType, "Select a valid task type."),
-    qualityRequirement: z
-      .string()
-      .refine(isQualityRequirement, "Select a valid quality requirement."),
+});
+
+function validateModel(workload: { modelId: string; provider: string }, context: z.RefinementCtx) {
+  const model = models.find((candidate) => candidate.id === workload.modelId && candidate.provider === workload.provider);
+  if (!model) {
+    context.addIssue({
+      code: "custom",
+      path: ["modelId"],
+      message: "Select a model available from this provider.",
+    });
+  }
+}
+
+// Only usage and model are needed to calculate the current cost.
+export const baselineWorkloadSchema = costFieldsSchema.superRefine(validateModel);
+
+export const workloadSchema = costFieldsSchema.extend({
+    taskType: z.custom<TaskType>((value) => typeof value === "string" && isTaskType(value), "Select a valid task type."),
+    qualityRequirement: z.custom<QualityRequirement>((value) => typeof value === "string" && isQualityRequirement(value), "Select a valid quality requirement."),
     repeatedPrefixPercentage: z
       .number()
       .int("Choose a whole-number percentage.")
@@ -71,17 +81,8 @@ export const workloadSchema = z
       .min(0, "Percentage must be at least 0.")
       .max(100, "Percentage must be no more than 100."),
   })
-  .superRefine((workload, context) => {
-    const model = models.find((candidate) => candidate.id === workload.modelId);
-
-    if (!model || model.provider !== workload.provider) {
-      context.addIssue({
-        code: "custom",
-        path: ["modelId"],
-        message: "Select a model available from this provider.",
-      });
-    }
-  });
+  // Check that the selected model belongs to the selected provider.
+  .superRefine(validateModel);
 
 const providerDraftSchema = z.custom<Provider | "">(
   (value) => typeof value === "string" && (value === "" || isProvider(value)),
@@ -105,6 +106,6 @@ export const workloadStorageSchema = z.object({
   outputTokens: numberDraftSchema,
   taskType: taskTypeDraftSchema,
   qualityRequirement: qualityRequirementDraftSchema,
-  repeatedPrefixPercentage: z.number().finite().min(0).max(100),
-  batchEligiblePercentage: z.number().finite().min(0).max(100),
+  repeatedPrefixPercentage: z.number().min(0).max(100),
+  batchEligiblePercentage: z.number().min(0).max(100),
 });

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ZodType } from "zod";
+import { Calculator, Plus, TrendingDown, Trash2 } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -27,12 +29,13 @@ import {
 } from "@/app/constants/workform";
 import {
   workloadSchema,
+  baselineWorkloadSchema,
   workloadStorageSchema,
   type Workload,
   type WorkloadField,
 } from "@/app/types/workload";
-import { calculateTotalCost } from "@/app/lib/calculator";
-import CalculationResults from "./CalculationResults";
+import { calculateBaselineCost, calculateTotalCost } from "@/app/lib/calculator";
+import CalculationResults, { BaselineResults } from "./CalculationResults";
 
 const STORAGE_KEY = "tokenlens-workloads";
 const WORKLOAD_FIELDS: WorkloadField[] = [
@@ -49,7 +52,7 @@ const WORKLOAD_FIELDS: WorkloadField[] = [
 
 type WorkloadErrors = Partial<Record<WorkloadField, string>>;
 type WorkloadErrorsById = Record<string, WorkloadErrors>;
-
+// used to create a new workload
 function createEmptyWorkload(id: string): Workload {
   return {
     id,
@@ -64,7 +67,7 @@ function createEmptyWorkload(id: string): Workload {
     batchEligiblePercentage: 0,
   };
 }
-
+// used to display error messages for each field in the workload form
 function FieldError({ message }: { message?: string }) {
   if (!message) {
     return null;
@@ -77,6 +80,7 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
+// props for the worlkload fields component
 type WorkloadFieldsProps = {
   workload: Workload;
   index: number;
@@ -104,9 +108,9 @@ function WorkloadFields({
   ) => onChange(workload.id, { [field]: value === "" ? "" : Number(value) });
 
   return (
-    <section className="space-y-6 rounded-lg border p-4">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="font-semibold">Workload {index + 1}</h2>
+    <section className="min-w-0 space-y-6 rounded-xl border bg-background p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-3 border-b pb-4">
+        <h2 className="text-base font-semibold">Workload {index + 1}</h2>
         <Button
           type="button"
           variant="outline"
@@ -114,11 +118,11 @@ function WorkloadFields({
           disabled={!canRemove}
           aria-label={`Remove workload ${index + 1}`}
         >
-          Remove
+          <Trash2 aria-hidden="true" /> Remove
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={fieldId("provider")}>Provider</Label>
           <Select
@@ -133,7 +137,7 @@ function WorkloadFields({
           >
             <SelectTrigger
               id={fieldId("provider")}
-              className="w-full"
+              className="w-full min-w-0 data-[size=default]:h-10"
               aria-invalid={Boolean(errors.provider)}
             >
               <SelectValue placeholder="Select provider">
@@ -167,7 +171,7 @@ function WorkloadFields({
           >
             <SelectTrigger
               id={fieldId("modelId")}
-              className="w-full"
+              className="w-full min-w-0 data-[size=default]:h-10"
               aria-invalid={Boolean(errors.modelId)}
             >
               <SelectValue placeholder="Select model">
@@ -190,30 +194,32 @@ function WorkloadFields({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor={fieldId("monthlyRequests")}>Monthly Requests</Label>
-        <Input
-          id={fieldId("monthlyRequests")}
-          type="number"
-          min={1}
-          step={1}
-          placeholder="e.g. 100000"
-          value={workload.monthlyRequests}
-          onChange={(event) =>
-            updateNumber("monthlyRequests", event.target.value)
-          }
-          aria-invalid={Boolean(errors.monthlyRequests)}
-        />
-        <p className="text-sm text-muted-foreground">
-          Number of API requests made per month.
-        </p>
-        <FieldError message={errors.monthlyRequests} />
-      </div>
+      <div className="grid min-w-0 gap-4 sm:grid-cols-3">
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor={fieldId("monthlyRequests")}>Monthly Requests</Label>
+          <Input
+            className="h-10"
+            id={fieldId("monthlyRequests")}
+            type="number"
+            min={1}
+            step={1}
+            placeholder="e.g. 100000"
+            value={workload.monthlyRequests}
+            onChange={(event) =>
+              updateNumber("monthlyRequests", event.target.value)
+            }
+            aria-invalid={Boolean(errors.monthlyRequests)}
+          />
+          <p className="text-sm text-muted-foreground">
+            Number of API requests made per month.
+          </p>
+          <FieldError message={errors.monthlyRequests} />
+        </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={fieldId("inputTokens")}>Average Input Tokens</Label>
           <Input
+            className="h-10"
             id={fieldId("inputTokens")}
             type="number"
             min={0}
@@ -234,6 +240,7 @@ function WorkloadFields({
         <div className="space-y-2">
           <Label htmlFor={fieldId("outputTokens")}>Average Output Tokens</Label>
           <Input
+            className="h-10"
             id={fieldId("outputTokens")}
             type="number"
             min={0}
@@ -252,131 +259,135 @@ function WorkloadFields({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor={fieldId("taskType")}>Task Type</Label>
-        <Select
-          value={workload.taskType || null}
-          onValueChange={(value) =>
-            onChange(workload.id, {
-              taskType: taskTypes.find((task) => task.id === value)?.id ?? "",
-            })
-          }
-        >
-          <SelectTrigger
-            id={fieldId("taskType")}
-            className="w-full"
-            aria-invalid={Boolean(errors.taskType)}
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor={fieldId("taskType")}>Task Type</Label>
+          <Select
+            value={workload.taskType || null}
+            onValueChange={(value) =>
+              onChange(workload.id, {
+                taskType: taskTypes.find((task) => task.id === value)?.id ?? "",
+              })
+            }
           >
-            <SelectValue placeholder="Select task type">
-              {taskTypes.find((task) => task.id === workload.taskType)?.name}
-            </SelectValue>
-          </SelectTrigger>
+            <SelectTrigger
+              id={fieldId("taskType")}
+              className="w-full min-w-0 data-[size=default]:h-10"
+              aria-invalid={Boolean(errors.taskType)}
+            >
+              <SelectValue placeholder="Select task type">
+                {taskTypes.find((task) => task.id === workload.taskType)?.name}
+              </SelectValue>
+            </SelectTrigger>
 
-          <SelectContent>
-            {taskTypes.map((task) => (
-              <SelectItem key={task.id} value={task.id}>
-                {task.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <FieldError message={errors.taskType} />
-      </div>
+            <SelectContent>
+              {taskTypes.map((task) => (
+                <SelectItem key={task.id} value={task.id}>
+                  {task.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldError message={errors.taskType} />
+        </div>
 
-      <div className="space-y-2">
-        <Label htmlFor={fieldId("qualityRequirement")}>
-          Quality Requirement
-        </Label>
-        <Select
-          value={workload.qualityRequirement || null}
-          onValueChange={(value) =>
-            onChange(workload.id, {
-              qualityRequirement:
-                qualityRequirements.find((quality) => quality.id === value)
-                  ?.id ?? "",
-            })
-          }
-        >
-          <SelectTrigger
-            id={fieldId("qualityRequirement")}
-            className="w-full"
-            aria-invalid={Boolean(errors.qualityRequirement)}
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor={fieldId("qualityRequirement")}>
+            Quality Requirement
+          </Label>
+          <Select
+            value={workload.qualityRequirement || null}
+            onValueChange={(value) =>
+              onChange(workload.id, {
+                qualityRequirement:
+                  qualityRequirements.find((quality) => quality.id === value)
+                    ?.id ?? "",
+              })
+            }
           >
-            <SelectValue placeholder="Select quality requirement">
-              {
-                qualityRequirements.find(
-                  (quality) => quality.id === workload.qualityRequirement,
-                )?.name
-              }
-            </SelectValue>
-          </SelectTrigger>
+            <SelectTrigger
+              id={fieldId("qualityRequirement")}
+              className="w-full min-w-0 data-[size=default]:h-10"
+              aria-invalid={Boolean(errors.qualityRequirement)}
+            >
+              <SelectValue placeholder="Select quality requirement">
+                {
+                  qualityRequirements.find(
+                    (quality) => quality.id === workload.qualityRequirement,
+                  )?.name
+                }
+              </SelectValue>
+            </SelectTrigger>
 
-          <SelectContent>
-            {qualityRequirements.map((quality) => (
-              <SelectItem key={quality.id} value={quality.id}>
-                {quality.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <FieldError message={errors.qualityRequirement} />
+            <SelectContent>
+              {qualityRequirements.map((quality) => (
+                <SelectItem key={quality.id} value={quality.id}>
+                  {quality.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldError message={errors.qualityRequirement} />
+        </div>
       </div>
 
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <Label id={fieldId("repeatedPrefixPercentage")}>
-            Repeated Prompt Prefix
-          </Label>
-          <span className="text-sm font-semibold">
-            {workload.repeatedPrefixPercentage}%
-          </span>
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <div className="min-w-0 space-y-4 rounded-lg bg-muted/50 p-4">
+          <div className="flex items-center justify-between">
+            <Label id={fieldId("repeatedPrefixPercentage")}>
+              Repeated Prompt Prefix
+            </Label>
+            <span className="text-sm font-semibold">
+              {workload.repeatedPrefixPercentage}%
+            </span>
+          </div>
+          <Slider
+            aria-labelledby={fieldId("repeatedPrefixPercentage")}
+            min={0}
+            max={100}
+            step={1}
+            value={[workload.repeatedPrefixPercentage]}
+            onValueChange={(value) =>
+              onChange(workload.id, {
+                repeatedPrefixPercentage:
+                  typeof value === "number" ? value : (value[0] ?? 0),
+              })
+            }
+          />
+          <p className="text-sm text-muted-foreground">
+            Percentage of input tokens that remain the same at the beginning of
+            every request.
+          </p>
+          <FieldError message={errors.repeatedPrefixPercentage} />
         </div>
-        <Slider
-          aria-labelledby={fieldId("repeatedPrefixPercentage")}
-          min={0}
-          max={100}
-          step={1}
-          value={[workload.repeatedPrefixPercentage]}
-          onValueChange={(value) =>
-            onChange(workload.id, {
-              repeatedPrefixPercentage:
-                typeof value === "number" ? value : (value[0] ?? 0),
-            })
-          }
-        />
-        <p className="text-sm text-muted-foreground">
-          Percentage of input tokens that remain the same at the beginning of
-          every request.
-        </p>
-        <FieldError message={errors.repeatedPrefixPercentage} />
-      </div>
 
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <Label id={fieldId("batchEligiblePercentage")}>
-            Batch-Eligible Requests
-          </Label>
-          <span className="text-sm font-semibold">
-            {workload.batchEligiblePercentage}%
-          </span>
+        <div className="min-w-0 space-y-4 rounded-lg bg-muted/50 p-4">
+          <div className="flex items-center justify-between">
+            <Label id={fieldId("batchEligiblePercentage")}>
+              Batch-Eligible Requests
+            </Label>
+            <span className="text-sm font-semibold">
+              {workload.batchEligiblePercentage}%
+            </span>
+          </div>
+          <Slider
+            aria-labelledby={fieldId("batchEligiblePercentage")}
+            min={0}
+            max={100}
+            step={1}
+            value={[workload.batchEligiblePercentage]}
+            onValueChange={(value) =>
+              onChange(workload.id, {
+                batchEligiblePercentage:
+                  typeof value === "number" ? value : (value[0] ?? 0),
+              })
+            }
+          />
+          <p className="text-sm text-muted-foreground">
+            Percentage of requests that can wait up to 24 hours for a response.
+          </p>
+          <FieldError message={errors.batchEligiblePercentage} />
         </div>
-        <Slider
-          aria-labelledby={fieldId("batchEligiblePercentage")}
-          min={0}
-          max={100}
-          step={1}
-          value={[workload.batchEligiblePercentage]}
-          onValueChange={(value) =>
-            onChange(workload.id, {
-              batchEligiblePercentage:
-                typeof value === "number" ? value : (value[0] ?? 0),
-            })
-          }
-        />
-        <p className="text-sm text-muted-foreground">
-          Percentage of requests that can wait up to 24 hours for a response.
-        </p>
-        <FieldError message={errors.batchEligiblePercentage} />
       </div>
     </section>
   );
@@ -386,9 +397,11 @@ export default function WorkForm() {
   const [workloads, setWorkloads] = useState<Workload[]>([
     createEmptyWorkload("workload-1"),
   ]);
-  const [calculation, setCalculation] = useState<
-    ReturnType<typeof calculateTotalCost> | null
-  >(null);
+  const [calculation, setCalculation] = useState<ReturnType<
+    typeof calculateTotalCost
+  > | null>(null);
+  const [baseline, setBaseline] = useState<ReturnType<typeof calculateBaselineCost> | null>(null);
+  const [includeCommitment, setIncludeCommitment] = useState(false);
   const [errors, setErrors] = useState<WorkloadErrorsById>({});
   const [storageLoaded, setStorageLoaded] = useState(false);
   const [storageError, setStorageError] = useState("");
@@ -467,6 +480,7 @@ export default function WorkForm() {
 
   function updateWorkload(id: string, updates: Partial<Workload>) {
     setCalculation(null);
+    setBaseline(null);
     setWorkloads((current) =>
       current.map((workload) =>
         workload.id === id ? { ...workload, ...updates } : workload,
@@ -497,6 +511,7 @@ export default function WorkForm() {
 
   function addWorkload() {
     setCalculation(null);
+    setBaseline(null);
     const existingIds = new Set(workloads.map((workload) => workload.id));
     let id = crypto.randomUUID();
 
@@ -509,6 +524,7 @@ export default function WorkForm() {
 
   function removeWorkload(id: string) {
     setCalculation(null);
+    setBaseline(null);
     setWorkloads((current) =>
       current.length > 1
         ? current.filter((workload) => workload.id !== id)
@@ -521,12 +537,11 @@ export default function WorkForm() {
     });
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
+  function validateWorkloads<T>(schema: ZodType<T>) {
     const nextErrors: WorkloadErrorsById = {};
-    const validatedWorkloads = workloads.map((workload) => {
-      const result = workloadSchema.safeParse(workload);
+    const validWorkloads: T[] = [];
+    for (const workload of workloads) {
+      const result = schema.safeParse(workload);
 
       if (!result.success) {
         const workloadErrors: WorkloadErrors = {};
@@ -541,28 +556,37 @@ export default function WorkForm() {
         }
 
         nextErrors[workload.id] = workloadErrors;
+      } else {
+        validWorkloads.push(result.data);
       }
-
-      return result;
-    });
-
-    setErrors(nextErrors);
-
-    if (validatedWorkloads.some((result) => !result.success)) {
-      return;
     }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return null;
+    return validWorkloads;
+  }
 
-    const validWorkloads = validatedWorkloads.flatMap((result) =>
-      result.success ? [result.data] : [],
-    );
-    setCalculation(calculateTotalCost(validWorkloads));
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const calculateSavings = submitter instanceof HTMLButtonElement && submitter.value === "savings";
+    if (calculateSavings) {
+      const validWorkloads = validateWorkloads(workloadSchema);
+      if (!validWorkloads) return;
+      setCalculation(calculateTotalCost(validWorkloads, includeCommitment));
+      setBaseline(null);
+    } else {
+      const validWorkloads = validateWorkloads(baselineWorkloadSchema);
+      if (!validWorkloads) return;
+      setBaseline(calculateBaselineCost(validWorkloads));
+      setCalculation(null);
+    }
   }
 
   return (
-    <div className="space-y-8">
-      <Card>
+    <div className="min-w-0 space-y-8">
+      <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardHeader>
-          <CardTitle>Configure your workload</CardTitle>
+          <CardTitle className="text-lg">Configure your workloads</CardTitle>
           <CardDescription>
             Enter your current AI usage to discover potential savings.
           </CardDescription>
@@ -575,7 +599,7 @@ export default function WorkForm() {
             </p>
           )}
 
-          <form onSubmit={handleSubmit} noValidate className="space-y-8">
+          <form onSubmit={handleSubmit} noValidate className="space-y-5">
             <div className="space-y-6">
               {workloads.map((workload, index) => (
                 <WorkloadFields
@@ -593,19 +617,55 @@ export default function WorkForm() {
             <Button
               type="button"
               variant="outline"
-              className="w-full"
+              className="h-10 w-full border-dashed"
               onClick={addWorkload}
             >
-              Add Workload
+              <Plus aria-hidden="true" /> Add Workload
             </Button>
 
-            <Button type="submit" className="w-full">
-              Calculate Savings
-            </Button>
+            <div className="space-y-4 rounded-xl border bg-muted/30 p-4">
+              <h3 className="text-sm font-semibold">Savings settings</h3>
+              <label className="flex items-start gap-3 text-sm">
+                <input type="checkbox" className="mt-1 size-4 shrink-0 accent-emerald-700" checked={includeCommitment} onChange={(event) => {
+                  setIncludeCommitment(event.target.checked);
+                  setCalculation(null);
+                }} />
+                <span><span className="block font-medium">Include 20% committed capacity discount</span><span className="text-xs text-muted-foreground">Optional hypothetical discount, applied after model optimization, batching and caching.</span></span>
+              </label>
+              <p className="text-xs text-muted-foreground">Model downgrade, routing, batch processing and prefix caching are evaluated automatically when you calculate savings.</p>
+            </div>
+
+            <div className="grid gap-3 border-t pt-5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <button
+                  type="submit"
+                  value="cost"
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <Calculator className="size-4" aria-hidden="true" /> Calculate Cost
+                </button>
+                <p className="text-center text-xs text-muted-foreground">
+                  Current monthly cost without any optimizations.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <button
+                  type="submit"
+                  value="savings"
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                >
+                  <TrendingDown className="size-4" aria-hidden="true" /> Calculate Savings
+                </button>
+                <p className="text-center text-xs text-muted-foreground">
+                  Compare all optimization strategies and estimate savings.
+                </p>
+              </div>
+            </div>
           </form>
         </CardContent>
       </Card>
 
+      {baseline && <BaselineResults results={baseline} />}
       {calculation && <CalculationResults results={calculation} />}
     </div>
   );
