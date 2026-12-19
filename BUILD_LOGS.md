@@ -43,3 +43,6 @@
 - Implement model recommendations based on task type and quality requirements.
 - Compare alternative models and recommend cheaper options.
 - Test calculation accuracy and handle edge cases.
+
+## Day 4 - 18-12-2026
+- Could not make progress on Day 4 due to travelling. Will resume development on Day 5.
