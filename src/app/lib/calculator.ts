@@ -9,6 +9,12 @@ type BaselineWorkload = z.infer<typeof baselineWorkloadSchema>;
 const TOKENS_PER_MILLION = 1_000_000;
 export const COMMITTED_CAPACITY_DISCOUNT = 0.20;
 
+export function getSavingsOpportunity(monthlySavings: number) {
+  if (monthlySavings > 1000) return "meterline";
+  if (monthlySavings < 50) return "price-drop";
+  return "standard";
+}
+
 type Traffic = { model: AIModel; fraction: number };
 type Strategy = "keep" | "downgrade" | "routing";
 
@@ -135,6 +141,38 @@ export function calculateWorkloadCost(workload: ValidatedWorkload, includeCommit
   const optimizedCost = selected.cost - committedCapacitySavings;
   const totalSavings = baselineCost - optimizedCost;
 
+  // Compare standalone models against the same workload and quality floor.
+  // These are comparison options only; they never change the selected savings plan.
+  const modelOptions = models
+    .filter((candidate) => meetsTier(candidate, policy.minimumTier))
+    .map((candidate) => {
+      const price = priceTraffic(workload, { model: candidate, fraction: 1 });
+      const isCurrent = candidate.id === model.id && candidate.provider === model.provider;
+      let tradeOff = "Comparable tier; benchmark on your real requests before switching.";
+      if (isCurrent) tradeOff = "No migration; retain your existing model behavior.";
+      else if (tierRank[candidate.tier] < tierRank[model.tier]) tradeOff = "Lower tier may reduce accuracy on harder requests; benchmark before switching.";
+      else if (tierRank[candidate.tier] > tierRank[model.tier]) tradeOff = "Higher quality tier under our planning policy; actual accuracy is not guaranteed.";
+      if (candidate.provider !== model.provider) tradeOff += " Requires a provider change.";
+      return {
+        modelId: candidate.id, modelName: candidate.name, provider: candidate.provider, tier: candidate.tier,
+        inputPrice: candidate.inputPrice, outputPrice: candidate.outputPrice, monthlyCost: price.cost,
+        listCost: price.listCost, isCurrent, tradeOff,
+      };
+    })
+    .sort((a, b) => a.monthlyCost - b.monthlyCost)
+    .slice(0, 3);
+
+  let recommendationReason = "No eligible change reduces the estimated cost under these assumptions.";
+  if (selected.strategy === "downgrade") {
+    recommendationReason = `${selected.traffic[0].modelName} meets the planned ${policy.minimumTier} quality floor and is cheaper for this workload; validate accuracy before migration.`;
+  } else if (selected.strategy === "routing") {
+    recommendationReason = `Route ${selected.traffic[0].percentage}% of simpler requests to ${selected.traffic[0].modelName} and keep the current model for harder requests; validate the split on real traffic.`;
+  } else if (!currentMeetsQuality) {
+    recommendationReason = "The current model is below your selected quality floor; no model downgrade or routing is recommended.";
+  } else if (totalSavings > 0) {
+    recommendationReason = "Keep the current model and apply only the eligible pricing discounts to reduce spend without switching models.";
+  }
+
   return {
     workloadId: workload.id, modelId: model.id, modelName: model.name, provider: model.provider,
     monthlyInputTokens, monthlyOutputTokens, inputCost, outputCost, baselineCost,
@@ -148,7 +186,7 @@ export function calculateWorkloadCost(workload: ValidatedWorkload, includeCommit
     routingRecommendation: routing,
     routingReason: policy.reason,
     easyShare: policy.easyShare,
-    keepCost: keep.cost,
+    keepCost: keep.cost, modelOptions, recommendationReason,
   };
 }
 

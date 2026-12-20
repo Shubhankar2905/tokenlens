@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { models } from "@/app/data/models";
 import { workloadSchema, baselineWorkloadSchema } from "@/app/types/workload";
-import { calculateBaselineCost, calculateTotalCost as totalWithCommitment, calculateWorkloadCost as costWithCommitment } from "./calculator";
+import { calculateBaselineCost, calculateTotalCost as totalWithCommitment, calculateWorkloadCost as costWithCommitment, getSavingsOpportunity } from "./calculator";
 const calculateWorkloadCost = (workload: Parameters<typeof costWithCommitment>[0]) => costWithCommitment(workload, false);
 const calculateTotalCost = (workloads: Parameters<typeof totalWithCommitment>[0]) => totalWithCommitment(workloads, false);
 
@@ -232,4 +232,28 @@ test("routing applies each model's own batch and cache rates to its traffic only
   assertClose(routing.cost, expectedCost);
   assertClose(routing.batchSavings, expectedBatch);
   assertClose(routing.cachingSavings, expectedCache);
+});
+
+test("model comparison returns three distinct quality-eligible options ranked by standalone cost", () => {
+  const result = costWithCommitment(createWorkload({ qualityRequirement: "frontier" }));
+  assert.equal(result.modelOptions.length, 3);
+  assert.equal(new Set(result.modelOptions.map((option) => `${option.provider}/${option.modelId}`)).size, 3);
+  for (let index = 0; index < result.modelOptions.length; index++) {
+    const option = result.modelOptions[index];
+    assert.equal(option.tier, "flagship");
+    assert.ok(option.tradeOff.length > 0);
+    if (index > 0) assert.ok(result.modelOptions[index - 1].monthlyCost <= option.monthlyCost);
+    const expected = calculateWorkloadCost(createWorkload({ provider: option.provider, modelId: option.modelId }));
+    assertClose(option.monthlyCost, expected.keepCost);
+  }
+  assert.equal(result.strategy, "keep");
+  assert.ok(result.recommendationReason.length > 0);
+});
+
+test("savings calls to action use the exact monthly thresholds", () => {
+  assert.equal(getSavingsOpportunity(0), "price-drop");
+  assert.equal(getSavingsOpportunity(49.99), "price-drop");
+  assert.equal(getSavingsOpportunity(50), "standard");
+  assert.equal(getSavingsOpportunity(1000), "standard");
+  assert.equal(getSavingsOpportunity(1000.01), "meterline");
 });
