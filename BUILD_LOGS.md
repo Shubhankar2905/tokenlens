@@ -47,3 +47,39 @@
 ## Day 4 - 18-12-2026
 - Could not make progress on Day 4 due to travelling. Will resume development on Day 5.
 
+## Day 5 - 19-12-2026
+
+**Hours worked:** 3.5
+
+**Shipped today:**
+- Implemented model downgrade recommendations, model routing, and the 20% committed capacity discount.
+- Improved the savings calculation engine to prevent double-counting and updated the results UI.
+
+**Learned:**
+- Understood model routing, task-specific quality requirements, and combining multiple optimization strategies.
+
+**Stuck on:**
+- Handling overlapping optimization discounts and understanding the model recommendation logic.
+
+**Tomorrow:**
+- Implement plain-English AI intake, improve the results dashboard, and start backend integration.
+
+
+## Day 6 - 20-12-2026
+
+**Hours worked:** 3.5
+
+**Shipped today:**
+- Implemented AI-powered workload extraction using Groq with Zod validation, inferred fields, and manual fallback.
+- Improved the results dashboard with model comparisons, savings charts, and conditional CTAs.
+- Implemented Neon and Resend integration, lead capture, report storage, rate limiting, and daily AI spending protection.
+
+**Learned:**
+- Learned about structured LLM responses, transactional emails, lead generation, and concurrency-safe spending limits using PostgreSQL.
+
+**Stuck on:**
+- Encountered invalid AI-generated responses and API errors during workload extraction. Live database and email verification remain pending.
+
+**Tomorrow:**
+- Configure Neon and Resend credentials, verify the complete application, and finish shareable report features.
+- Complete remaining documentation, testing, deployment, and assignment submission.
