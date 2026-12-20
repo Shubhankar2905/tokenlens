@@ -10,6 +10,8 @@ import {
 export type TaskType = (typeof taskTypes)[number]["id"];
 export type QualityRequirement = (typeof qualityRequirements)[number]["id"];
 
+export const workloadFieldNames = ["provider", "modelId", "monthlyRequests", "inputTokens", "outputTokens", "taskType", "qualityRequirement", "repeatedPrefixPercentage", "batchEligiblePercentage"] as const;
+
 export interface Workload {
   id: string;
   provider: Provider | "";
@@ -21,9 +23,10 @@ export interface Workload {
   qualityRequirement: QualityRequirement | "";
   repeatedPrefixPercentage: number;
   batchEligiblePercentage: number;
+  inferredFields?: WorkloadField[];
 }
 
-export type WorkloadField = Exclude<keyof Workload, "id">;
+export type WorkloadField = (typeof workloadFieldNames)[number];
 
 const isProvider = (value: string): value is Provider =>
   providers.some((provider) => provider.id === value);
@@ -108,4 +111,5 @@ export const workloadStorageSchema = z.object({
   qualityRequirement: qualityRequirementDraftSchema,
   repeatedPrefixPercentage: z.number().min(0).max(100),
   batchEligiblePercentage: z.number().min(0).max(100),
+  inferredFields: z.array(z.enum(workloadFieldNames)).optional(),
 });

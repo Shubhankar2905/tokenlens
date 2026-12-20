@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/app/lib/calculator.test.ts"
+    "test": "tsx --test src/app/lib/calculator.test.ts src/app/lib/intake.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

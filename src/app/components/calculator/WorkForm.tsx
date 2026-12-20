@@ -36,6 +36,8 @@ import {
 } from "@/app/types/workload";
 import { calculateBaselineCost, calculateTotalCost } from "@/app/lib/calculator";
 import CalculationResults, { BaselineResults } from "./CalculationResults";
+import AIIntake from "./AIIntake";
+import type { IntakeWorkload } from "@/app/types/intake";
 
 const STORAGE_KEY = "tokenlens-workloads";
 const WORKLOAD_FIELDS: WorkloadField[] = [
@@ -107,6 +109,11 @@ function WorkloadFields({
     value: string,
   ) => onChange(workload.id, { [field]: value === "" ? "" : Number(value) });
 
+  function inferredBadge(field: WorkloadField) {
+    if (!workload.inferredFields?.includes(field)) return null;
+    return <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">AI inferred</span>;
+  }
+
   return (
     <section className="min-w-0 space-y-6 rounded-xl border bg-background p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3 border-b pb-4">
@@ -124,7 +131,7 @@ function WorkloadFields({
 
       <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor={fieldId("provider")}>Provider</Label>
+          <Label htmlFor={fieldId("provider")}>Provider {inferredBadge("provider")}</Label>
           <Select
             value={workload.provider || null}
             onValueChange={(value) =>
@@ -161,7 +168,7 @@ function WorkloadFields({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor={fieldId("modelId")}>AI Model</Label>
+          <Label htmlFor={fieldId("modelId")}>AI Model {inferredBadge("modelId")}</Label>
           <Select
             value={workload.modelId || null}
             onValueChange={(value) =>
@@ -196,7 +203,7 @@ function WorkloadFields({
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-3">
         <div className="min-w-0 space-y-2">
-          <Label htmlFor={fieldId("monthlyRequests")}>Monthly Requests</Label>
+          <Label htmlFor={fieldId("monthlyRequests")}>Monthly Requests {inferredBadge("monthlyRequests")}</Label>
           <Input
             className="h-10"
             id={fieldId("monthlyRequests")}
@@ -217,7 +224,7 @@ function WorkloadFields({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor={fieldId("inputTokens")}>Average Input Tokens</Label>
+          <Label htmlFor={fieldId("inputTokens")}>Average Input Tokens {inferredBadge("inputTokens")}</Label>
           <Input
             className="h-10"
             id={fieldId("inputTokens")}
@@ -238,7 +245,7 @@ function WorkloadFields({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor={fieldId("outputTokens")}>Average Output Tokens</Label>
+          <Label htmlFor={fieldId("outputTokens")}>Average Output Tokens {inferredBadge("outputTokens")}</Label>
           <Input
             className="h-10"
             id={fieldId("outputTokens")}
@@ -261,7 +268,7 @@ function WorkloadFields({
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <div className="min-w-0 space-y-2">
-          <Label htmlFor={fieldId("taskType")}>Task Type</Label>
+          <Label htmlFor={fieldId("taskType")}>Task Type {inferredBadge("taskType")}</Label>
           <Select
             value={workload.taskType || null}
             onValueChange={(value) =>
@@ -293,7 +300,7 @@ function WorkloadFields({
 
         <div className="min-w-0 space-y-2">
           <Label htmlFor={fieldId("qualityRequirement")}>
-            Quality Requirement
+            Quality Requirement {inferredBadge("qualityRequirement")}
           </Label>
           <Select
             value={workload.qualityRequirement || null}
@@ -335,7 +342,7 @@ function WorkloadFields({
         <div className="min-w-0 space-y-4 rounded-lg bg-muted/50 p-4">
           <div className="flex items-center justify-between">
             <Label id={fieldId("repeatedPrefixPercentage")}>
-              Repeated Prompt Prefix
+              Repeated Prompt Prefix {inferredBadge("repeatedPrefixPercentage")}
             </Label>
             <span className="text-sm font-semibold">
               {workload.repeatedPrefixPercentage}%
@@ -364,7 +371,7 @@ function WorkloadFields({
         <div className="min-w-0 space-y-4 rounded-lg bg-muted/50 p-4">
           <div className="flex items-center justify-between">
             <Label id={fieldId("batchEligiblePercentage")}>
-              Batch-Eligible Requests
+              Batch-Eligible Requests {inferredBadge("batchEligiblePercentage")}
             </Label>
             <span className="text-sm font-semibold">
               {workload.batchEligiblePercentage}%
@@ -481,10 +488,14 @@ export default function WorkForm() {
   function updateWorkload(id: string, updates: Partial<Workload>) {
     setCalculation(null);
     setBaseline(null);
+    // Editing a field removes its AI-inferred label.
+    const editedFields = "provider" in updates ? ["provider", "modelId"] : Object.keys(updates);
     setWorkloads((current) =>
-      current.map((workload) =>
-        workload.id === id ? { ...workload, ...updates } : workload,
-      ),
+      current.map((workload) => workload.id === id ? {
+        ...workload,
+        ...updates,
+        inferredFields: workload.inferredFields?.filter((field) => !editedFields.includes(field)),
+      } : workload),
     );
 
     setErrors((current) => {
@@ -506,6 +517,21 @@ export default function WorkForm() {
       }
 
       return next;
+    });
+  }
+
+  function addExtractedWorkloads(extracted: IntakeWorkload[]) {
+    const newWorkloads = extracted.map((workload) => ({ ...workload, id: crypto.randomUUID() }));
+    setCalculation(null);
+    setBaseline(null);
+    setErrors({});
+    setWorkloads((current) => {
+      // Replace only an untouched empty form; preserve manually entered workloads.
+      const empty = createEmptyWorkload("empty");
+      if (current.length === 1 && WORKLOAD_FIELDS.every((field) => current[0][field] === empty[field])) {
+        return newWorkloads;
+      }
+      return [...current, ...newWorkloads];
     });
   }
 
@@ -584,6 +610,7 @@ export default function WorkForm() {
 
   return (
     <div className="min-w-0 space-y-8">
+      <AIIntake onExtract={addExtractedWorkloads} disabled={!storageLoaded} />
       <Card className="shadow-sm [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
         <CardHeader>
           <CardTitle className="text-lg">Configure your workloads</CardTitle>
