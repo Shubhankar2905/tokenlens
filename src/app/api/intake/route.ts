@@ -1,17 +1,21 @@
 import { INTAKE_PROMPT } from "@/app/lib/intake-prompt";
 import { intakeRequestSchema, intakeResponseSchema, normalizeIntakeResponse } from "@/app/types/intake";
+import { checkAbuse, readLimitedJson } from "@/app/lib/abuse-protection";
 
 export async function POST(request: Request) {
-  const body = await request.json().catch(() => null);
+  const body = await readLimitedJson(request, 32_000).catch(() => null);
   const input = intakeRequestSchema.safeParse(body);
-
-  if (!input.success) {
-    return Response.json({ error: "Enter a description between 1 and 4000 characters." }, { status: 400 });
-  }
 
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey || process.env.AI_INTAKE_ENABLED === "false") {
     return Response.json({ error: "AI intake is disabled. Please use the manual form below." }, { status: 503 });
+  }
+
+  // Reserve worst-case spending atomically before calling the paid model.
+  const blocked = await checkAbuse(request, "intake", input.success);
+  if (blocked) return blocked;
+  if (!input.success) {
+    return Response.json({ error: "Enter a description between 1 and 4000 characters." }, { status: 400 });
   }
 
   try {
@@ -32,6 +36,7 @@ export async function POST(request: Request) {
         max_completion_tokens: 4096,
       }),
       signal: AbortSignal.timeout(20_000),
+      redirect: "error",
     });
 
     if (!response.ok) {

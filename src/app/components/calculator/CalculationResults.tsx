@@ -1,8 +1,11 @@
+"use client";
+
 import { ArrowDownRight, ArrowRight, Percent } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../../../components/ui/card";
 import { providers } from "@/app/constants/workform";
 import { COMMITTED_CAPACITY_DISCOUNT, type calculateTotalCost, type calculateBaselineCost } from "@/app/lib/calculator";
 import ResultsSignup from "./ResultsSignup";
+import type { Workload } from "@/app/types/workload";
 
 type CalculationResultsData = ReturnType<typeof calculateTotalCost>;
 type WorkloadResult = CalculationResultsData["workloads"][number];
@@ -83,6 +86,7 @@ function WorkloadCard({ workload, index }: { workload: WorkloadResult; index: nu
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">Workload {index + 1} · {providerName(workload.provider)}</p>
           <h3 className="mt-1 break-words text-lg font-semibold">{workload.modelName}</h3>
+          <p className="mt-1 text-xs text-muted-foreground">{workload.monthlyRequests.toLocaleString()} requests/mo · {workload.monthlyInputTokens.toLocaleString()} input tokens · {workload.monthlyOutputTokens.toLocaleString()} output tokens</p>
         </div>
         <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">Save {percent(workload.savingsPercentage)}</span>
       </div>
@@ -145,7 +149,7 @@ function WorkloadCard({ workload, index }: { workload: WorkloadResult; index: nu
   );
 }
 
-export default function CalculationResults({ results }: { results: CalculationResultsData }) {
+export default function CalculationResults({ results, workloads }: { results: CalculationResultsData; workloads?: Workload[] }) {
   const regularCost = results.workloads.reduce((sum, workload) => sum + workload.costBeforeCommitment, 0);
   const potentialDiscount = regularCost * COMMITTED_CAPACITY_DISCOUNT;
   const committedCost = regularCost - potentialDiscount;
@@ -177,7 +181,7 @@ export default function CalculationResults({ results }: { results: CalculationRe
         </div>
       </div>
 
-      <ResultsSignup results={results} />
+      {workloads && <ResultsSignup results={results} workloads={workloads} />}
 
       <Card className="border border-emerald-200 bg-emerald-50/70 shadow-sm ring-0 dark:border-emerald-900 dark:bg-emerald-950/20">
         <CardHeader>

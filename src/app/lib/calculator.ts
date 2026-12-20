@@ -175,7 +175,7 @@ export function calculateWorkloadCost(workload: ValidatedWorkload, includeCommit
 
   return {
     workloadId: workload.id, modelId: model.id, modelName: model.name, provider: model.provider,
-    monthlyInputTokens, monthlyOutputTokens, inputCost, outputCost, baselineCost,
+    monthlyRequests: workload.monthlyRequests, monthlyInputTokens, monthlyOutputTokens, inputCost, outputCost, baselineCost,
     optimizedCost, costBeforeCommitment: selected.cost,
     cachingSavings: selected.cachingSavings, batchSavings: selected.batchSavings,
     downgradeSavings, routingSavings, committedCapacitySavings,

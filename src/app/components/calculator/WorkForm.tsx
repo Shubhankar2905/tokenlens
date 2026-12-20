@@ -693,7 +693,7 @@ export default function WorkForm() {
       </Card>
 
       {baseline && <BaselineResults results={baseline} />}
-      {calculation && <CalculationResults results={calculation} />}
+      {calculation && <CalculationResults results={calculation} workloads={workloads} />}
     </div>
   );
 }
