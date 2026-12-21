@@ -39,4 +39,31 @@ The user's plain-English description is sent verbatim as a separate user message
 - Users review and edit the existing workload form. No automatic calculations or AI recommendations.
 - The manual calculator works when AI is disabled, the key is missing, the result is invalid, or the request times out.
 - Set GROQ_API_KEY in .env.local. Set AI_INTAKE_ENABLED=false to disable AI.
-- Rate limiting and spending caps are deferred; do not expose this unrestricted AI endpoint publicly yet.
+- Rate limiting and spending caps are now implemented through Neon; see ABUSE_PROTECTION.md.
+
+
+## Output schema and validation
+
+The authoritative Zod implementation is `src/app/types/intake.ts`, reusing `workloadStorageSchema` in `src/app/types/workload.ts`. The server accepts only a strict object with a workloads array of 1–8 items; there are no additional fields. An empty list requested by the system prompt produces the manual fallback rather than an invalid calculable workload.
+
+| Field | Accepted value after normalization |
+| --- | --- |
+| provider | Supported provider ID or empty string |
+| modelId | Known ID belonging to the provider or empty string |
+| monthlyRequests | Positive integer or empty string |
+| inputTokens, outputTokens | Nonnegative integers or empty string |
+| taskType, qualityRequirement | Supported enum IDs or empty string |
+| repeatedPrefixPercentage, batchEligiblePercentage | Integer between 0 and 100 |
+| inferredFields | Array of allowed workload field names; blanks are filtered out |
+
+The initial JSON formatting can vary. Known display names and numeric strings are normalized; unknown model IDs remain invalid. The strict final calculator schema validates required fields again before computing. The prompt is dynamically populated from the catalogue, so regenerate the documented catalogue if it changes.
+
+## Prompt evolution / failure case
+
+An early intake attempt returned the user-visible error "AI returned invalid workload data" and the browser logged a 502. The original description and raw response were not retained. To illustrate the tested failure mode (not an exact historical transcript), try: "We use GPT-OSS 20B on Groq for 1,000 chats per month, with 200 input tokens and 100 output tokens per chat."
+
+A fragile response could use the display name rather than the ID, quoted numeric counts and null for missing quality. The current system prompt explicitly asks for the correct model/provider association, JSON numbers and editable blanks. Normalization handles recognized formatting differences, but Zod rejects invented IDs, provider mismatches and invalid ranges. The intake tests cover these cases. Missing quality and unspecified cache/batch percentages are not evidence of actual user preferences; defaults are labelled for review.
+
+## Request controls
+
+The server makes one GPT-OSS 20B request in JSON-object mode, limits completion to 4,096 tokens, sets a 20-second timeout and uses no automatic retries. Input length, per-IP request limits and a persistent conservative $5 spending reservation are enforced before paid calls. Missing protection configuration, cap exhaustion and upstream failures keep the manual form usable. Full details: [ABUSE_PROTECTION.md](ABUSE_PROTECTION.md).

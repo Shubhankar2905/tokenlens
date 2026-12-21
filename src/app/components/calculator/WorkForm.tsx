@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ZodType } from "zod";
 import { Calculator, Plus, TrendingDown, Trash2 } from "lucide-react";
 import {
@@ -122,7 +122,7 @@ function WorkloadFields({
   return (
     <section className="min-w-0 space-y-6 rounded-xl border bg-background p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3 border-b pb-4">
-        <h2 className="text-base font-semibold">Workload {index + 1}</h2>
+        <h2 id={`workload-heading-${workload.id}`} tabIndex={-1} className="scroll-mt-8 text-base font-semibold">Workload {index + 1}</h2>
         <Button
           type="button"
           variant="outline"
@@ -414,6 +414,21 @@ export default function WorkForm() {
   const [errors, setErrors] = useState<WorkloadErrorsById>({});
   const [storageLoaded, setStorageLoaded] = useState(false);
   const [storageError, setStorageError] = useState("");
+  const newWorkloadId = useRef<string | null>(null);
+
+  // Wait until React has rendered the newly added workload before scrolling to it.
+  useEffect(() => {
+    if (!newWorkloadId.current) return;
+    const heading = document.getElementById(`workload-heading-${newWorkloadId.current}`);
+    if (!heading) return;
+
+    newWorkloadId.current = null;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      block: "start",
+    });
+  }, [workloads]);
 
   // Hydrate browser-only data after server rendering to keep the first render deterministic.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -547,6 +562,7 @@ export default function WorkForm() {
       id = crypto.randomUUID();
     }
 
+    newWorkloadId.current = id;
     setWorkloads((current) => [...current, createEmptyWorkload(id)]);
   }
 

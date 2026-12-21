@@ -79,9 +79,6 @@ export default function ReportPage({ params }: ReportProps) {
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-              TokenLens
-            </p>
             <h1 className="text-3xl font-semibold tracking-tight">
               Saved cost report
             </h1>
