@@ -107,7 +107,12 @@ function WorkloadFields({
   const updateNumber = (
     field: "monthlyRequests" | "inputTokens" | "outputTokens",
     value: string,
-  ) => onChange(workload.id, { [field]: value === "" ? "" : Number(value) });
+  ) => {
+    // Text inputs avoid accidental changes from mouse wheels and arrow keys.
+    // Accept only whole-number digits, while allowing the field to be cleared.
+    if (!/^\d*$/.test(value)) return;
+    onChange(workload.id, { [field]: value === "" ? "" : Number(value) });
+  };
 
   function inferredBadge(field: WorkloadField) {
     if (!workload.inferredFields?.includes(field)) return null;
@@ -207,9 +212,8 @@ function WorkloadFields({
           <Input
             className="h-10"
             id={fieldId("monthlyRequests")}
-            type="number"
-            min={1}
-            step={1}
+            type="text"
+            inputMode="numeric"
             placeholder="e.g. 100000"
             value={workload.monthlyRequests}
             onChange={(event) =>
@@ -228,9 +232,8 @@ function WorkloadFields({
           <Input
             className="h-10"
             id={fieldId("inputTokens")}
-            type="number"
-            min={0}
-            step={1}
+            type="text"
+            inputMode="numeric"
             placeholder="e.g. 1000"
             value={workload.inputTokens}
             onChange={(event) =>
@@ -249,9 +252,8 @@ function WorkloadFields({
           <Input
             className="h-10"
             id={fieldId("outputTokens")}
-            type="number"
-            min={0}
-            step={1}
+            type="text"
+            inputMode="numeric"
             placeholder="e.g. 500"
             value={workload.outputTokens}
             onChange={(event) =>
