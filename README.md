@@ -5,7 +5,7 @@ TokenLens helps developers, founders and engineering leads understand and reduce
 ## Demo
 
 - **Live deployment:** TODO — add the production HTTPS URL (open /calculator).
-- **Demo video:** TODO — record and add a public or unlisted video link.
+- **Demo video:** https://drive.google.com/file/d/1Kq7cqYD3ZDrOZ2RycmV8RDzWg_I4Tcn5/view?usp=sharing
 - **Screenshots:** ## Screenshots
 
 ![TokenLens Screenshot 1](public/screenshots/image.png)
