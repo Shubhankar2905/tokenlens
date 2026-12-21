@@ -2,7 +2,10 @@
 export async function sendReportEmail(email: string, reportUrl: string, reportId: string, monthlySavings: number) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.REPORT_FROM_EMAIL;
-  if (!apiKey || !from) return false;
+  if (!apiKey || !from) {
+    console.error("[TokenLens] RESEND_API_KEY or REPORT_FROM_EMAIL is missing.");
+    return false;
+  }
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
@@ -21,8 +24,13 @@ export async function sendReportEmail(email: string, reportUrl: string, reportId
       redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
+    if (!response.ok) {
+      // Do not log the API key, recipient or report link.
+      console.error(`[TokenLens] Resend rejected the email: HTTP ${response.status}. Check the API key, sender and recipient in the Resend dashboard.`);
+    }
     return response.ok;
-  } catch {
+  } catch (error) {
+    console.error(`[TokenLens] Resend request failed (${error instanceof Error ? error.name : "UnknownError"}).`);
     return false;
   }
 }

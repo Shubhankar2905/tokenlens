@@ -20,7 +20,17 @@ export async function queryDatabase<T>(query: string, params: (string | null)[] 
     cache: "no-store",
     redirect: "error",
   });
-  if (!response.ok) throw new Error("Database request failed");
+  if (!response.ok) {
+    // Log only the HTTP status and PostgreSQL error code, never credentials or query values.
+    const errorBody = await response.json().catch(() => null);
+    const code = typeof errorBody?.code === "string" && /^[A-Z0-9]{5}$/.test(errorBody.code)
+      ? errorBody.code : "unknown";
+    console.error(`[TokenLens] Neon request failed: HTTP ${response.status}, PostgreSQL code ${code}`);
+    if (code === "42883" || code === "42P01") {
+      console.error("[TokenLens] Check that db/schema.sql has been executed on the configured Neon database.");
+    }
+    throw new Error("Database request failed");
+  }
   const data = await response.json();
   if (!Array.isArray(data.rows)) throw new Error("Invalid database response");
   return data.rows as T[];

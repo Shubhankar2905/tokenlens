@@ -26,7 +26,16 @@ export async function checkAbuse(request: Request, endpoint: "intake" | "leads",
       return Response.json({ error: "The daily AI budget has been reached. You can still use the manual calculator." }, { status: 429 });
     }
     throw new Error("Unexpected admission result");
-  } catch {
+  } catch (error) {
+    // Keep the public message generic, but give developers a safe hint in the server terminal.
+    if (!process.env.IP_HASH_SECRET || process.env.IP_HASH_SECRET.length < 32) {
+      console.error("[TokenLens] IP_HASH_SECRET is missing or too short.");
+    } else if (!process.env.DATABASE_URL) {
+      console.error("[TokenLens] DATABASE_URL is missing.");
+    } else {
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      console.error(`[TokenLens] ${endpoint} admission failed (${errorName}). Check the Neon connection and db/schema.sql.`);
+    }
     // Fail closed: never call the paid service if budget protection is unavailable.
     return Response.json({ error: endpoint === "intake" ? "AI protection is unavailable. Please use the manual calculator." : "Lead capture is temporarily unavailable. Please try again later." }, { status: 503 });
   }
