@@ -23,6 +23,7 @@ After saving the report, the backend sends the report URL through Resend. If del
 | --- | --- | --- | --- |
 | POST /api/intake | 5 per rolling minute | 32,000 bytes | Description 1–4,000 characters; one fixed model call; 4,096 completion tokens |
 | POST /api/leads | 3 per rolling minute | 32,000 bytes | Email 254 characters, company/role 100 characters each; 20 workloads; fixed spend bands |
+| POST /api/reports | Shares the 3 per rolling minute lead limit | 32,000 bytes | 20 workloads, no email or LLM call |
 
 Malformed/oversized requests consume the IP request allowance (when AI is enabled for intake) but do not reserve paid AI capacity or contact paid services. The backend checks both the declared request length and the actual bytes read, so a missing or understated Content-Length cannot bypass the limit. Oversized bodies receive HTTP 413; invalid form fields receive HTTP 400, unless the request is blocked earlier by the rate limiter or an unavailable database. The server uses Vercel's platform-set `x-vercel-forwarded-for` header when deployed there. On other hosts, optionally set `TRUSTED_IP_HEADER` only when a private reverse proxy overwrites that header and prevents direct access. Without a trusted IP, all such requests share a conservative bucket rather than trusting a spoofable header. Only a keyed hash of the IP is stored. Rate-limited requests receive HTTP 429 with `Retry-After: 60`; the manual form still works. For distributed bot traffic, a platform WAF can add further protection.
 

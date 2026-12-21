@@ -1,30 +1,47 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { z } from "zod";
-import { queryDatabase } from "@/app/lib/db";
-import type { calculateTotalCost } from "@/app/lib/calculator";
+import type { Metadata } from "next";
+import { formatReportMoney, getReportUrl, getSavedReport } from "@/app/lib/reports";
 import CalculationResults from "@/app/components/calculator/CalculationResults";
-
-export const metadata = { title: "Saved report | TokenLens", robots: { index: false, follow: false } };
 
 type ReportProps = { params: Promise<{ id: string }> };
 
+export async function generateMetadata({ params }: ReportProps): Promise<Metadata> {
+  const fallback: Metadata = { title: "Saved report | TokenLens", robots: { index: false, follow: false } };
+  const { id } = await params;
+  try {
+    const results = await getSavedReport(id);
+    if (!results) return fallback;
+    const reportUrl = getReportUrl(id);
+    const imageUrl = `${reportUrl}/social-image`;
+    const title = `${formatReportMoney(results.totalSavings * 12)} estimated annual savings | TokenLens`;
+    const description = `Explore this LLM cost report: ${formatReportMoney(results.totalSavings)} estimated monthly savings across ${results.workloads.length} workload(s).`;
+    return {
+      ...fallback,
+      title,
+      description,
+      openGraph: {
+        type: "website", siteName: "TokenLens", title, description, url: reportUrl,
+        images: [{ url: imageUrl, width: 1200, height: 630, alt: "TokenLens estimated annual and monthly savings" }],
+      },
+      twitter: { card: "summary_large_image", title, description, images: [imageUrl] },
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 async function ReportContent({ params }: ReportProps) {
   const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
-
-  let row: { result: string } | undefined;
+  let results;
   try {
-    // Only the report snapshot is read, never the linked lead's private information.
-    [row] = await queryDatabase<{ result: string }>("SELECT result::text FROM reports WHERE id = $1::uuid", [id]);
+    results = await getSavedReport(id);
   } catch {
     return <p role="alert" className="rounded-lg border p-4 text-sm">The report is temporarily unavailable. Please try again later.</p>;
   }
-  if (!row) notFound();
-  const results = JSON.parse(row.result) as ReturnType<typeof calculateTotalCost>;
-
-  return <CalculationResults results={results} />;
+  if (!results) notFound();
+  return <CalculationResults results={results} reportUrl={getReportUrl(id)} />;
 }
 
 export default function ReportPage({ params }: ReportProps) {

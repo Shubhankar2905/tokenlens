@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../..
 import { providers } from "@/app/constants/workform";
 import { COMMITTED_CAPACITY_DISCOUNT, type calculateTotalCost, type calculateBaselineCost } from "@/app/lib/calculator";
 import ResultsSignup from "./ResultsSignup";
+import ShareReport from "./ShareReport";
 import type { Workload } from "@/app/types/workload";
 
 type CalculationResultsData = ReturnType<typeof calculateTotalCost>;
@@ -149,7 +150,7 @@ function WorkloadCard({ workload, index }: { workload: WorkloadResult; index: nu
   );
 }
 
-export default function CalculationResults({ results, workloads }: { results: CalculationResultsData; workloads?: Workload[] }) {
+export default function CalculationResults({ results, workloads, reportUrl }: { results: CalculationResultsData; workloads?: Workload[]; reportUrl?: string }) {
   const regularCost = results.workloads.reduce((sum, workload) => sum + workload.costBeforeCommitment, 0);
   const potentialDiscount = regularCost * COMMITTED_CAPACITY_DISCOUNT;
   const committedCost = regularCost - potentialDiscount;
@@ -181,6 +182,7 @@ export default function CalculationResults({ results, workloads }: { results: Ca
         </div>
       </div>
 
+      {(workloads || reportUrl) && <ShareReport workloads={workloads} includeCommitment={results.includeCommitment} initialUrl={reportUrl} />}
       {workloads && <ResultsSignup results={results} workloads={workloads} />}
 
       <Card className="border border-emerald-200 bg-emerald-50/70 shadow-sm ring-0 dark:border-emerald-900 dark:bg-emerald-950/20">

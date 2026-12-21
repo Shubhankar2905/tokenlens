@@ -4,6 +4,7 @@ import { queryDatabase } from "@/app/lib/db";
 import { calculateTotalCost, getSavingsOpportunity } from "@/app/lib/calculator";
 import { leadRequestSchema } from "@/app/types/lead";
 import { sendReportEmail } from "@/app/lib/report-email";
+import { getReportUrl } from "@/app/lib/reports";
 
 export async function POST(request: Request) {
   const { body, tooLarge } = await readLimitedJson(request, MAX_REQUEST_BYTES);
@@ -14,18 +15,13 @@ export async function POST(request: Request) {
   if (!input.success) return Response.json({ error: "Enter a valid email and report details (up to 20 workloads)." }, { status: 400 });
 
   try {
-    // Never use an arbitrary Host header to generate a link sent by email.
-    const origin = new URL(process.env.APP_URL ?? "");
-    if (origin.protocol !== "https:" && !(origin.protocol === "http:" && origin.hostname === "localhost")) {
-      throw new Error("APP_URL must be HTTPS in production");
-    }
     const { email, company, role, monthlySpendBand, workloads, includeCommitment } = input.data;
     // Recompute on the server. Only trusted catalogue prices go into saved reports.
     const safeWorkloads = workloads.map((workload, index) => ({ ...workload, id: `workload-${index + 1}` }));
     const results = calculateTotalCost(safeWorkloads, includeCommitment);
     const snapshot = results;
     const reportId = randomUUID();
-    const reportUrl = new URL(`/report/${reportId}`, origin.origin).toString();
+    const reportUrl = getReportUrl(reportId);
 
     // A single SQL statement stores both records atomically; personal details stay out of the report JSON.
     const [lead] = await queryDatabase<{ id: string }>(
