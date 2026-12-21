@@ -24,7 +24,8 @@ export default function AIIntake({ onExtract, disabled }: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ description: description.trim() }),
-        signal: AbortSignal.timeout(25_000),
+        // Allow time for the database protection check as well as the LLM call.
+        signal: AbortSignal.timeout(35_000),
       });
       const data = await response.json();
       if (!response.ok) {

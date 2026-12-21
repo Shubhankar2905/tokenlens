@@ -1,9 +1,9 @@
 import { INTAKE_PROMPT } from "@/app/lib/intake-prompt";
 import { intakeRequestSchema, intakeResponseSchema, normalizeIntakeResponse } from "@/app/types/intake";
-import { checkAbuse, readLimitedJson } from "@/app/lib/abuse-protection";
+import { checkAbuse, readLimitedJson, MAX_REQUEST_BYTES } from "@/app/lib/abuse-protection";
 
 export async function POST(request: Request) {
-  const body = await readLimitedJson(request, 32_000).catch(() => null);
+  const { body, tooLarge } = await readLimitedJson(request, MAX_REQUEST_BYTES);
   const input = intakeRequestSchema.safeParse(body);
 
   const apiKey = process.env.GROQ_API_KEY;
@@ -14,6 +14,7 @@ export async function POST(request: Request) {
   // Reserve worst-case spending atomically before calling the paid model.
   const blocked = await checkAbuse(request, "intake", input.success);
   if (blocked) return blocked;
+  if (tooLarge) return Response.json({ error: "Request is too large. Use a shorter description (up to 4000 characters)." }, { status: 413 });
   if (!input.success) {
     return Response.json({ error: "Enter a description between 1 and 4000 characters." }, { status: 400 });
   }

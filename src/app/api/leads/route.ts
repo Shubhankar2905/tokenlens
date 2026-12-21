@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { checkAbuse, readLimitedJson } from "@/app/lib/abuse-protection";
+import { checkAbuse, readLimitedJson, MAX_REQUEST_BYTES } from "@/app/lib/abuse-protection";
 import { queryDatabase } from "@/app/lib/db";
 import { calculateTotalCost, getSavingsOpportunity } from "@/app/lib/calculator";
 import { leadRequestSchema } from "@/app/types/lead";
 import { sendReportEmail } from "@/app/lib/report-email";
 
 export async function POST(request: Request) {
-  const body = await readLimitedJson(request, 32_000).catch(() => null);
+  const { body, tooLarge } = await readLimitedJson(request, MAX_REQUEST_BYTES);
   const input = leadRequestSchema.safeParse(body);
   const blocked = await checkAbuse(request, "leads");
   if (blocked) return blocked;
+  if (tooLarge) return Response.json({ error: "Report request is too large. Reduce the number of workloads or shorten your contact details." }, { status: 413 });
   if (!input.success) return Response.json({ error: "Enter a valid email and report details (up to 20 workloads)." }, { status: 400 });
 
   try {

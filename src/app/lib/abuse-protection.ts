@@ -2,6 +2,8 @@ import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { queryDatabase } from "./db";
 
+export const MAX_REQUEST_BYTES = 32_000;
+
 // Trust only an infrastructure-set IP header, never an arbitrary client header.
 function getClientHash(request: Request) {
   const secret = process.env.IP_HASH_SECRET;
@@ -23,7 +25,7 @@ export async function checkAbuse(request: Request, endpoint: "intake" | "leads",
       return Response.json({ error: "Too many requests. Wait a minute and try again." }, { status: 429, headers: { "Retry-After": "60" } });
     }
     if (row?.decision === "budget-limit") {
-      return Response.json({ error: "The daily AI budget has been reached. You can still use the manual calculator." }, { status: 429 });
+      return Response.json({ error: "The daily AI budget has been reached. Try again after the budget becomes available, or use the manual calculator." }, { status: 429 });
     }
     throw new Error("Unexpected admission result");
   } catch (error) {
@@ -42,21 +44,30 @@ export async function checkAbuse(request: Request, endpoint: "intake" | "leads",
 }
 
 // Bound the actual request body, even when a caller omits Content-Length.
-export async function readLimitedJson(request: Request, maxBytes: number): Promise<unknown> {
-  if (!request.body) return null;
+export async function readLimitedJson(request: Request, maxBytes: number): Promise<{ body: unknown; tooLarge: boolean }> {
+  if (Number(request.headers.get("content-length")) > maxBytes) {
+    // Reject a declared oversized request without reading the body.
+    void request.body?.cancel().catch(() => undefined);
+    return { body: null, tooLarge: true };
+  }
+  if (!request.body) return { body: null, tooLarge: false };
   const reader = request.body.getReader();
   const decoder = new TextDecoder();
   let text = "";
   let bytes = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    bytes += value.byteLength;
-    if (bytes > maxBytes) {
-      await reader.cancel();
-      return null;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        void reader.cancel().catch(() => undefined);
+        return { body: null, tooLarge: true };
+      }
+      text += decoder.decode(value, { stream: true });
     }
-    text += decoder.decode(value, { stream: true });
+    return { body: JSON.parse(text + decoder.decode()), tooLarge: false };
+  } catch {
+    return { body: null, tooLarge: false };
   }
-  return JSON.parse(text + decoder.decode());
 }

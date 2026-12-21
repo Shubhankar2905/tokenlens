@@ -24,7 +24,7 @@ After saving the report, the backend sends the report URL through Resend. If del
 | POST /api/intake | 5 per rolling minute | 32,000 bytes | Description 1–4,000 characters; one fixed model call; 4,096 completion tokens |
 | POST /api/leads | 3 per rolling minute | 32,000 bytes | Email 254 characters, company/role 100 characters each; 20 workloads; fixed spend bands |
 
-Malformed/oversized requests consume the IP request allowance (when AI is enabled for intake) but do not reserve paid AI capacity or contact paid services. The server uses Vercel's platform-set `x-vercel-forwarded-for` header when deployed there. On other hosts, optionally set `TRUSTED_IP_HEADER` only when a private reverse proxy overwrites that header and prevents direct access. Without a trusted IP, all such requests share a conservative bucket rather than trusting a spoofable header. Only a keyed hash of the IP is stored. Rate-limited requests receive HTTP 429; the manual form still works. For distributed bot traffic, a platform WAF can add further protection.
+Malformed/oversized requests consume the IP request allowance (when AI is enabled for intake) but do not reserve paid AI capacity or contact paid services. The backend checks both the declared request length and the actual bytes read, so a missing or understated Content-Length cannot bypass the limit. Oversized bodies receive HTTP 413; invalid form fields receive HTTP 400, unless the request is blocked earlier by the rate limiter or an unavailable database. The server uses Vercel's platform-set `x-vercel-forwarded-for` header when deployed there. On other hosts, optionally set `TRUSTED_IP_HEADER` only when a private reverse proxy overwrites that header and prevents direct access. Without a trusted IP, all such requests share a conservative bucket rather than trusting a spoofable header. Only a keyed hash of the IP is stored. Rate-limited requests receive HTTP 429 with `Retry-After: 60`; the manual form still works. For distributed bot traffic, a platform WAF can add further protection.
 
 ## Hard daily AI admission budget
 
@@ -36,6 +36,30 @@ PostgreSQL holds an endpoint-level advisory transaction lock while it removes ex
 
 This is a hard, conservative application-level admission cap under the documented price/model limits, one shared durable database, and a dedicated key used only by TokenLens. It is not a provider-side account billing cap: direct usage of the same key elsewhere, a changed pricing model, database resets, or provider-side completion more than an hour after admission are outside its guarantee. Review the Groq model card before changing model or pricing. Groq's [provider spend limits](https://console.groq.com/docs/spend-limits) are monthly and organization-wide on paid accounts, not an individual key's daily budget; use one as an additional safeguard if available.
 
-## Verification status
+## What happens when protection blocks an action?
 
-No tests or live database/email requests were run at the user's request. Apply the SQL and configure credentials before using AI intake or lead capture. Existing intake test mocks will need to account for the added database admission step when testing resumes.
+| Condition | Server response | User experience |
+| --- | --- | --- |
+| Too many submissions | 429 | Wait a minute and try again. |
+| Daily AI allocation exhausted | 429 | AI intake is blocked until reservations expire; manual cost calculation and lead capture remain available. |
+| Oversized request | 413 | Shorten the input. |
+| Malformed input or out-of-range fields | 400 | Correct the fields. |
+| Protection database unavailable | 503 | AI and lead submission fail closed; manual cost calculation remains available. |
+
+## Verification
+
+Apply `db/schema.sql` and configure credentials before using the protected endpoints. If the schema was already applied, no new SQL migration is required for the body-size improvements.
+
+- `npm test` runs the calculator and intake tests, including mocked Neon admission responses for rate limiting, budget exhaustion, database failure, oversized bodies and invalid descriptions. Denied requests must not call Groq or Resend. These tests do not consume live AI budget or send emails.
+- On a deployed instance with a trusted IP, confirm a sixth AI submission or fourth lead submission within one minute receives HTTP 429. Use invalid payloads to exercise the IP allowance without calling paid services or creating leads.
+- Inspect the budget without modifying it in the Neon SQL Editor:
+
+  ```sql
+  SELECT count(*) FILTER (WHERE reserved_microdollars > 0) AS reserved_calls,
+         coalesce(sum(reserved_microdollars), 0) / 1000000.0 AS reserved_usd
+  FROM request_admissions
+  WHERE endpoint = 'intake'
+    AND created_at > now() - interval '25 hours';
+  ```
+
+Live database lock/concurrency behavior and provider-side billing are not verified by the mocked tests. Use an isolated test database for full integration testing of the cap; do not reset reservations or exhaust the live budget just to test it.
