@@ -83,3 +83,23 @@
 **Tomorrow:**
 - Configure Neon and Resend credentials, verify the complete application, and finish shareable report features.
 - Complete remaining documentation, testing, deployment, and assignment submission.
+
+## Day 7 - 21-12-2026
+
+**Hours worked:** ~ 4  
+
+**Shipped today:**
+- Configured Neon and Resend, resolved database issues, and implemented API abuse protection.
+- Implemented shareable reports, copy-link functionality, dynamic Open Graph images, and Twitter/X metadata.
+- Successfully passed all 21 automated tests.
+
+**Learned:**
+- Learned about database-backed rate limiting, LLM spending caps, transactional emails, and dynamic metadata generation.
+- Understood how to generate public reports without exposing personal information.
+
+**Stuck on:**
+- Verifying transactional email delivery and resolving existing TypeScript errors.
+
+**Tomorrow:**
+- Complete pricing sources, model-tier documentation, and README.
+- Fix remaining build errors, deploy TokenLens, verify production functionality, and submit the assignment.
